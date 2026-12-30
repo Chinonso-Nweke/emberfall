@@ -4,11 +4,11 @@
   const board = $("board"), bctx = board.getContext("2d");
   const SB = "https://ololoepogdgcjmqahtxd.supabase.co", SB_KEY = "sb_publishable_iihN4Z0UTrHxWgmUyR5S8w_OzHAONPf";
   const THEMES = [
-    { id: "ember", name: "Ember", accent: "#ff7a2f", bg: ["#120f1b", "#1b1426"], c: { I: "#2dd4bf", O: "#facc15", T: "#c084fc", S: "#4ade80", Z: "#fb7185", J: "#60a5fa", L: "#fb923c", G: "#5b5470" } },
-    { id: "obsidian", name: "Obsidian", need: { k: "score", v: 5000, t: "Unlock: score 5,000 in one run" }, accent: "#9fb4c7", bg: ["#0c0f12", "#14181d"], c: { I: "#c9d6e2", O: "#e7edf3", T: "#8fa3b8", S: "#aebdcc", Z: "#7a8c9e", J: "#6b7f94", L: "#b9c6d3", G: "#3a434d" } },
-    { id: "verdigris", name: "Verdigris", need: { k: "streak", v: 3, t: "Unlock: play the Daily Run 3 days in a row" }, accent: "#2fb7a4", bg: ["#0a1412", "#10201d"], c: { I: "#35c4b0", O: "#d9a066", T: "#2a8f86", S: "#6fcf97", Z: "#c0643c", J: "#3d7f9c", L: "#e0b074", G: "#3f524f" } },
-    { id: "gilt", name: "Gilt", need: { k: "surges", v: 10, t: "Unlock: trigger Surge 10 times" }, accent: "#e6b64c", bg: ["#0e0b06", "#1a1409"], c: { I: "#f3d27a", O: "#e6b64c", T: "#c99a2e", S: "#f6e3a1", Z: "#b07a1e", J: "#d9b45a", L: "#ffe39a", G: "#4a3f2a" } },
-    { id: "dusk", name: "Dusk", need: { k: "lines", v: 100, t: "Unlock: clear 100 lines in total" }, accent: "#d86aa1", bg: ["#140c18", "#21112a"], c: { I: "#b59cf0", O: "#f1b9d0", T: "#d86aa1", S: "#8fb7e8", Z: "#e5798a", J: "#7f73d6", L: "#f4a58a", G: "#52405c" } },
+    { id: "ember", name: "Ember", accent: "#ff7a2f", bg: ["#120f1b", "#1b1426"], c: { I: "#2dd4bf", O: "#facc15", T: "#c084fc", S: "#4ade80", Z: "#fb7185", J: "#60a5fa", L: "#fb923c", W: "#f2ece0", G: "#5b5470" } },
+    { id: "obsidian", name: "Obsidian", need: { k: "score", v: 5000, t: "Unlock: score 5,000 in one run" }, accent: "#9fb4c7", bg: ["#0c0f12", "#14181d"], c: { I: "#c9d6e2", O: "#e7edf3", T: "#8fa3b8", S: "#aebdcc", Z: "#7a8c9e", J: "#6b7f94", L: "#b9c6d3", W: "#ffffff", G: "#3a434d" } },
+    { id: "verdigris", name: "Verdigris", need: { k: "streak", v: 3, t: "Unlock: play the Daily Run 3 days in a row" }, accent: "#2fb7a4", bg: ["#0a1412", "#10201d"], c: { I: "#35c4b0", O: "#d9a066", T: "#2a8f86", S: "#6fcf97", Z: "#c0643c", J: "#3d7f9c", L: "#e0b074", W: "#f0e6c8", G: "#3f524f" } },
+    { id: "gilt", name: "Gilt", need: { k: "surges", v: 10, t: "Unlock: trigger Surge 10 times" }, accent: "#e6b64c", bg: ["#0e0b06", "#1a1409"], c: { I: "#f3d27a", O: "#e6b64c", T: "#c99a2e", S: "#f6e3a1", Z: "#b07a1e", J: "#d9b45a", L: "#ffe39a", W: "#fff7d6", G: "#4a3f2a" } },
+    { id: "dusk", name: "Dusk", need: { k: "lines", v: 100, t: "Unlock: clear 100 lines in total" }, accent: "#d86aa1", bg: ["#140c18", "#21112a"], c: { I: "#b59cf0", O: "#f1b9d0", T: "#d86aa1", S: "#8fb7e8", Z: "#e5798a", J: "#7f73d6", L: "#f4a58a", W: "#ffe3f0", G: "#52405c" } },
   ];
   let THEME = THEMES[0], COLORS = THEME.c;
 
@@ -227,7 +227,7 @@
     const hs = cell / 2;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (!v) continue;
       for (let i = 0; i < 4; i++) { const sx = bar + x * cell + (i % 2) * hs, sy = y * cell + (i >> 1) * hs;
-        quake.shards.push({ x: sx + hs / 2, y: sy + hs / 2, vx: (Math.random() - 0.5) * cell * 9 + ((i % 2) - 0.5) * cell * 3, vy: -Math.random() * cell * 8 + ((i >> 1) - 0.5) * cell * 2, r: Math.random() * 6, vr: (Math.random() - 0.5) * 14, s: hs * (0.8 + Math.random() * 0.25), c: COLORS[v[0]] || "#888" }); }
+        quake.shards.push({ x: sx + hs / 2, y: sy + hs / 2, vx: (Math.random() - 0.5) * cell * 9 + ((i % 2) - 0.5) * cell * 3, vy: -Math.random() * cell * 8 + ((i >> 1) - 0.5) * cell * 2, r: Math.random() * 6, vr: (Math.random() - 0.5) * 14, s: hs * (0.8 + Math.random() * 0.25), c: COLORS[v[0]] || COLORS.W }); }
       if (Math.random() < 0.5) particles.push({ k: "smoke", x: bar + (x + 0.5) * cell, y: (y + 0.5) * cell, vx: (Math.random() - 0.5) * 40, vy: -(10 + Math.random() * 30), g: 0, life: 1.4 + Math.random() * 0.8, t: 0, s: cell * (0.5 + Math.random() * 0.5) }); }
   }
   function drawQuake(c, cw, ch) { // cracks across the board, then the pieces of every tile fall away
@@ -270,7 +270,7 @@
   // ---------- drawing ----------
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   function drawCell(c, px, py, s, type, spark, glow, alpha = 1) {
-    const col = COLORS[type] || "#888", pad = Math.max(1, s * 0.06);
+    const col = COLORS[type] || COLORS.W, pad = Math.max(1, s * 0.06);
     c.save(); c.globalAlpha = alpha;
     if (glow && type !== "G") { c.shadowColor = col; c.shadowBlur = s * 0.55; }
     c.fillStyle = col; rr(c, px + pad, py + pad, s - pad * 2, s - pad * 2, s * 0.22); c.fill();
@@ -289,6 +289,7 @@
   function pieceBox(c, type, ox, oy, s, w, h) { // draw a small piece centred in a box
     const cells = E.cellsOf(type, 0), xs = cells.map((p) => p[0]), ys = cells.map((p) => p[1]);
     const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+    s = Math.min(s, (w - 6) / (maxx - minx + 1), (h - 4) / (maxy - miny + 1));
     const px = ox + (w - (maxx - minx + 1) * s) / 2, py = oy + (h - (maxy - miny + 1) * s) / 2;
     for (const [x, y] of cells) drawCell(c, px + (x - minx) * s, py + (y - miny) * s, s, type, false, false);
   }
@@ -328,7 +329,7 @@
       drawBurning(c);
       // ghost + piece
       if (!game.over && game.piece) {
-        const p = game.piece, gy = game.ghostY(), col = COLORS[p.type];
+        const p = game.piece, gy = game.ghostY(), col = COLORS[p.type] || COLORS.W;
         c.save(); c.strokeStyle = col; c.globalAlpha = 0.45; c.lineWidth = 2;
         for (const [cx, cy] of E.cellsOf(p.type, p.rot)) { rr(c, bar + (p.x + cx) * cell + 3, (gy + cy) * cell + 3, cell - 6, cell - 6, cell * 0.2); c.stroke(); }
         c.restore();

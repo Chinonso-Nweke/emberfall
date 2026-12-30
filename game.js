@@ -20,8 +20,16 @@
     Z: { n: 3, c: [[0, 0], [1, 0], [1, 1], [2, 1]] },
     J: { n: 3, c: [[0, 0], [0, 1], [1, 1], [2, 1]] },
     L: { n: 3, c: [[2, 0], [0, 1], [1, 1], [2, 1]] },
+    // Wildcards: a bonus piece joins most bags, just to keep things lively.
+    X: { n: 1, c: [[0, 0]] },
+    D: { n: 2, c: [[0, 0], [1, 0]] },
+    V: { n: 2, c: [[0, 0], [0, 1], [1, 1]] },
+    R: { n: 3, c: [[0, 1], [1, 1], [2, 1]] },
+    P: { n: 3, c: [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]] },
+    Q: { n: 5, c: [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2]] },
   };
-  const TYPES = Object.keys(SHAPES);
+  const TYPES = ["I", "O", "T", "S", "Z", "J", "L"], BONUS = ["X", "D", "V", "R", "P", "Q"], BONUS_CHANCE = 0.75;
+  const KICK_ANY = [[0, 0], [1, 0], [-1, 0], [0, 1], [2, 0], [-2, 0]];
   // Standard Super Rotation System wall kicks. Written with y pointing up, as in the guideline; flipped when used.
   const K = (a) => a;
   const KICK_JLSTZ = { "01": K([[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]]), "10": K([[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]]), "12": K([[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]]), "21": K([[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]]), "23": K([[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]]), "32": K([[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]]), "30": K([[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]]), "03": K([[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]]) };
@@ -58,7 +66,12 @@
     draw() {
       if (!this.bag.length) {
         this.bag = TYPES.slice();
+        if (this.rngBag() < BONUS_CHANCE) this.bag.push(BONUS[Math.floor(this.rngBag() * BONUS.length)]);
         for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rngBag() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
+        if (!this.firstBagDone) { // the long bar always shows up early, so nobody goes a whole game without it
+          this.firstBagDone = true; const n = this.bag.length, k = this.bag.indexOf("I");
+          if (k < n - 3) { const j = n - 1 - Math.floor(this.rngBag() * 3); [this.bag[k], this.bag[j]] = [this.bag[j], this.bag[k]]; }
+        }
       }
       const t = this.bag.pop(), r1 = this.rngSpark(), r2 = this.rngSpark();
       return { t, spark: r1 < SPARK_CHANCE ? Math.floor(r2 * 4) : -1 };
@@ -76,7 +89,7 @@
     spawn(item) {
       item = item || this.queue.shift();
       while (this.queue.length < 5) this.queue.push(this.draw());
-      const type = item.t, x = Math.floor((W - SHAPES[type].n) / 2), y = type === "I" ? -1 : 0;
+      const type = item.t, x = Math.floor((W - SHAPES[type].n) / 2), y = -Math.min(...SHAPES[type].c.map((c) => c[1]));
       this.piece = { type, rot: 0, x, y, spark: item.spark };
       this.fall = 0; this.lock = 0; this.lockResets = 0;
       if (!this.fits(type, 0, x, y)) { this.over = true; this.events.push("over"); }
@@ -94,7 +107,8 @@
       if (this.over || !this.piece) return false; const p = this.piece;
       if (p.type === "O") return false;
       const to = (p.rot + (dir > 0 ? 1 : 3)) % 4, table = p.type === "I" ? KICK_I : KICK_JLSTZ;
-      for (const [kx, ky] of table["" + p.rot + to]) {
+      if (SHAPES[p.type].n === 1) return false;
+      for (const [kx, ky] of (BONUS.includes(p.type) ? KICK_ANY : table["" + p.rot + to])) {
         if (this.fits(p.type, to, p.x + kx, p.y - ky)) { p.rot = to; p.x += kx; p.y -= ky; this.touched(); this.events.push("rotate"); return true; }
       }
       return false;

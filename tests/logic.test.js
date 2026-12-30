@@ -6,8 +6,12 @@ const { Game, W, H } = E;
 const seq = (seed, n) => { const g = new Game(seed); const out = []; for (let i = 0; i < n; i++) { out.push(g.piece.type + g.piece.spark); g.spawn(g.queue.shift()); } const gaps = []; for (let i = 0; i < 5; i++) gaps.push(Math.floor(g.rngGap() * W)); return out.join(",") + "|" + gaps.join(""); };
 ok(seq("2026-12-31", 40) === seq("2026-12-31", 40), "a Daily Run seed gives everyone the same pieces, sparks and gaps");
 ok(seq("2026-12-31", 40) !== seq("2027-01-01", 40), "a different day gives different pieces");
-// 7-bag: each run of 7 pieces has every shape once.
-{ const g = new Game("bag"); g.bag = []; const t = []; for (let i = 0; i < 21; i++) t.push(g.draw().t); ok([0, 7, 14].every((s) => new Set(t.slice(s, s + 7)).size === 7), "pieces come in bags of 7, so no long droughts"); }
+// Bags: every classic piece shows up in each bag (plus at most one wildcard), so no long droughts
+{ const g = new Game("bag"); g.bag = []; const t = []; for (let i = 0; i < 160; i++) t.push(g.draw().t); const core = "IOTSZJL".split("");
+  let okBags = true, wild = 0, pos = 0; while (pos < 140) { const bag = []; let n = 7; /* find a bag boundary by scanning for 7 core + <=1 wildcard */ for (let k = 0; k < 8 && pos + k < t.length; k++) bag.push(t[pos + k]); const cores = core.every((c) => bag.includes(c)); const extra = bag.filter((x) => !core.includes(x)).length; if (cores && extra === 1) { pos += 8; wild++; } else if (core.every((c) => bag.slice(0, 7).includes(c))) { pos += 7; } else { okBags = false; break; } }
+  ok(okBags, "every classic shape appears in each bag, with at most one wildcard"); ok(wild > 3, "wildcards (dot, domino, corner, 3-bar, plus, 5-bar) show up often: " + wild + " in 140 pieces"); }
+{ let early = 0; for (let i = 0; i < 200; i++) { const g = new Game(null); const first = [g.piece.type, ...g.queue.slice(0, 3).map((q) => q.t)]; if (first.includes("I")) early++; } ok(early === 200, "the long bar always appears within the first 4 pieces"); }
+{ const g = new Game("w"); for (const t of ["X", "D", "V", "R", "P", "Q"]) { g.piece = { type: t, rot: 0, x: 4, y: 0, spark: -1 }; const before = g.cells().length; ok(g.fits(t, 0, g.piece.x, g.piece.y) && before === { X: 1, D: 2, V: 3, R: 3, P: 5, Q: 5 }[t], "wildcard " + t + " has the right size"); g.rotate(1); ok(g.cells().every(([x, y]) => x >= 0 && x < 10 && y < 20), "wildcard " + t + " rotates inside the board"); } }
 // Sparks appear on roughly a quarter of pieces.
 { const g = new Game("sparks"); let s = 0; for (let i = 0; i < 2000; i++) if (g.draw().spark >= 0) s++; ok(s > 400 && s < 600, "about 1 in 4 pieces carries a spark: " + s + "/2000"); }
 // Lagos date and day numbers
