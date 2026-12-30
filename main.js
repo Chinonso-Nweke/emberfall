@@ -71,7 +71,7 @@
   function refreshMenu() {
     const d = dailyRec(), streak = store.d.streak ? store.d.streak.count : 0;
     $("dailyTitle").textContent = "Daily Run #" + E.dayNumber(today());
-    $("dailyInfo").textContent = (d.best ? "Today's best " + fmt(d.best) : "Same pieces for everyone today") + (streak ? " · " + streak + "-day streak" : "");
+    $("dailyInfo").textContent = (d.best ? "Today's best " + fmt(d.best) + " · retries are practice" : "Same pieces for everyone today") + (streak ? " · " + streak + "-day streak" : "");
     $("endlessInfo").textContent = store.d.endlessBest ? "Best " + fmt(store.d.endlessBest) : "Play until the tide wins";
     $("soundBtn").textContent = "Sound: " + (muted ? "off" : "on");
     show("hints", easy()); show("getApp", !NATIVE); show("remindRow", !!LN);
@@ -120,27 +120,34 @@
     $("finalRank").textContent = "Rank " + r.rank + " of " + r.total + (runMode === "daily" ? " today" : " all time");
     show("nameForm", false);
   }
-  function toMenu() { mode = "menu"; game = null; show("menu", true); show("paused", false); show("over", false); refreshMenu(); render(); }
+  function toMenu() { if (vs) vsLeave(); mode = "menu"; game = null; show("rival", false); $("pauseBtn").style.visibility = ""; show("menu", true); show("paused", false); show("over", false); refreshMenu(); render(); }
 
-  function startRun(m) {
+  function startRun(m, seed) {
+    let practice = false;
+    if (m === "daily" && dailyRec().attempts >= 1) { m = "endless"; practice = true; } // the shared daily pieces are for the first try only
     audio(); runMode = m; mode = "play"; clearTimeout(overTimer);
-    game = new Game(m === "daily" ? today() : null, { clearDelay: 380 });
+    game = new Game(m === "daily" ? today() : m === "versus" ? seed : null, { clearDelay: 380 });
+    show("vs", false); show("count", false); $("pauseBtn").style.visibility = m === "versus" ? "hidden" : "";
     if (m === "daily") {
       const d = dailyRec(); d.attempts++;
       const t = today(), s = store.d.streak || { last: null, count: 0 };
       if (s.last !== t) { s.count = s.last === E.prevDate(t) ? s.count + 1 : 1; s.last = t; store.d.streak = s; }
       $("modeTag").textContent = "Daily #" + E.dayNumber(t) + " · try " + d.attempts;
-    } else $("modeTag").textContent = "Endless";
+    } else if (m === "versus") { $("modeTag").textContent = "Versus"; vs.me = { score: 0, over: false }; vs.rival.score = 0; vs.rival.over = false; vs.rival.left = false; vs.rival.seen = Date.now(); vs.sentAt = 0; vs.lastS = -1; updateRival(); }
+    else $("modeTag").textContent = practice ? "Practice · fresh pieces" : "Endless";
+    show("rival", m === "versus"); $("again").disabled = false; if (m !== "versus") $("again").textContent = "Play again";
     store.save(); particles = []; banners = []; shake = 0; flash = 0; prevLevel = 1; holdT = 0; ptr = null; keys.l = keys.r = keys.d = false; das.dir = 0;
     show("menu", false); show("over", false); show("paused", false); last = performance.now(); updateHud();
   }
   function pause(on) {
+    if (runMode === "versus") return; // no pausing in a race
     if (mode === "play" && on) { mode = "paused"; show("paused", true); }
     else if (mode === "paused" && !on) { mode = "play"; show("paused", false); last = performance.now(); }
   }
 
   function gameOver() {
     mode = "over"; SFX.over(); buzz([60, 40, 120]);
+    if (runMode === "versus") { const st = stats(); st.score = Math.max(st.score, game.score); st.surges += game.surges; st.lines += game.lines; store.d.maxLevel = Math.max(store.d.maxLevel || 1, game.level); store.save(); vsFinish(); return; }
     let best = 0, newBest = false;
     if (runMode === "daily") { const d = dailyRec(); best = d.best; if (game.score > d.best) { newBest = d.best > 0 || true; d.best = game.score; } }
     else { best = store.d.endlessBest || 0; if (game.score > best) { newBest = true; store.d.endlessBest = game.score; } }
@@ -165,14 +172,15 @@
     const d = dailyRec();
     return "Emberfall Daily #" + E.dayNumber(today()) + " 🔥\nScore " + fmt(d.best) + " · " + game.lines + " lines\nCan you beat me? Same pieces for everyone today:\n" + location.origin;
   }
-  function share() {
-    const text = shareText(), t = encodeURIComponent(text), u = encodeURIComponent(location.origin);
-    const links = { shWa: "https://wa.me/?text=" + t, shX: "https://twitter.com/intent/tweet?text=" + t, shSnap: "https://www.snapchat.com/scan?attachmentUrl=" + u, shTg: "https://t.me/share/url?url=" + u + "&text=" + t, shFb: "https://www.facebook.com/sharer/sharer.php?u=" + u };
+  let shareCur = "";
+  function share(txt) {
+    const text = (shareCur = typeof txt === "string" ? txt : shareText()), t = encodeURIComponent(text), u = encodeURIComponent(location.origin);
+    const links = { shWa: "https://wa.me/?text=" + t, shX: "https://twitter.com/intent/tweet?text=" + t, shSnap: "https://www.snapchat.com/scan?attachmentUrl=" + encodeURIComponent(location.origin), shTg: "https://t.me/share/url?url=" + u + "&text=" + t, shFb: "https://www.facebook.com/sharer/sharer.php?u=" + u };
     for (const id in links) $(id).href = links[id];
     $("shMore").style.display = navigator.share ? "" : "none"; show("shareSheet", true);
   }
-  async function shareMore() { try { await navigator.share({ text: shareText() }); } catch {} }
-  async function shareCopy() { try { await navigator.clipboard.writeText(shareText()); toast("Copied. Paste it anywhere."); } catch { toast("Could not copy"); } }
+  async function shareMore() { try { await navigator.share({ text: shareCur }); } catch {} }
+  async function shareCopy() { try { await navigator.clipboard.writeText(shareCur); toast("Copied. Paste it anywhere."); } catch { toast("Could not copy"); } }
 
   // ---------- effects ----------
   function banner(text, sub, color) { banners.push({ text, sub: sub || "", color: color || "#ffd166", t: 0 }); if (banners.length > 3) banners.shift(); }
@@ -234,7 +242,7 @@
   }
   function resize() {
     const st = $("stage"), aw = st.clientWidth, ah = st.clientHeight; dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    cell = Math.max(10, Math.floor(Math.min((aw - 6) / (W + 0.5), (ah - 4) / H))); bar = Math.round(cell * 0.5);
+    cell = Math.max(10, Math.floor(Math.min((aw - 6) / (W + 0.5), (ah - 4) / H))); bar = 0;
     const cw = W * cell + bar, ch = H * cell;
     board.style.width = cw + "px"; board.style.height = ch + "px"; board.width = Math.round(cw * dpr); board.height = Math.round(ch * dpr);
     render();
@@ -271,11 +279,8 @@
     for (let y = 0; y <= H; y++) { c.moveTo(bar, y * cell + 0.5); c.lineTo(cw, y * cell + 0.5); } c.stroke();
     if (game) {
       const surging = game.surge > 0;
-      // tide bar
-      c.fillStyle = "#0b0a10"; c.fillRect(0, 0, bar - 2, ch);
-      const frac = Math.max(0, game.tideLeft / game.tideMax), th = frac * ch, low = game.tideLeft <= 2;
-      c.fillStyle = surging ? "#5ad1ff" : low ? "rgb(255," + Math.round(70 + 40 * Math.sin(time * 10)) + ",50)" : frac < 0.5 ? "#ffb02f" : "#4ade80";
-      c.fillRect(1, ch - th, bar - 4, th);
+      // tide warning: the bottom row pulses red when rubble is about to rise
+      const low = game.tideLeft <= 2;
       if (low && !surging) { c.fillStyle = "rgba(255,60,40," + (0.25 + 0.2 * Math.sin(time * 10)) + ")"; c.fillRect(bar, (H - 1) * cell, W * cell, cell); }
       // locked cells
       const burnSet = game.burning ? game.burning.ys : [];
@@ -311,6 +316,100 @@
     c.restore();
   }
 
+
+  // ---------- play a friend (live, same pieces) ----------
+  const INVITE_URL = "https://emberfall-orpin.vercel.app";
+  let vs = null;
+  const cleanName = (n) => String(n || "").replace(/[^A-Za-z0-9 _.-]/g, "").trim().slice(0, 14) || "Guest";
+  function realtime(room, onmsg, onstate) { // a tiny Supabase Realtime (broadcast) client, no library needed
+    const topic = "realtime:ember-" + room; let ws, ref = 0, hb, closed = false, joined = false; const queue = [];
+    const raw = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    const out = (p) => raw({ topic, event: "broadcast", payload: { type: "broadcast", event: "m", payload: p }, ref: String(++ref) });
+    function open() {
+      ws = new WebSocket(SB.replace("https", "wss") + "/realtime/v1/websocket?apikey=" + SB_KEY + "&vsn=1.0.0");
+      ws.onopen = () => { raw({ topic, event: "phx_join", payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, postgres_changes: [], private: false }, access_token: SB_KEY }, ref: String(++ref), join_ref: "1" }); hb = setInterval(() => raw({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) }), 20000); };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.topic !== topic) return;
+        if (m.event === "phx_reply") { if (m.payload && m.payload.status === "ok" && !joined) { joined = true; onstate("open"); queue.splice(0).forEach(out); } else if (m.payload && m.payload.status === "error") onstate("error"); }
+        else if (m.event === "broadcast" && m.payload && m.payload.event === "m") onmsg(m.payload.payload); };
+      ws.onclose = () => { clearInterval(hb); joined = false; if (!closed) { onstate("lost"); setTimeout(() => { if (!closed) open(); }, 1500); } };
+    }
+    open();
+    return { send: (p) => { if (joined) out(p); else queue.push(p); }, close: () => { closed = true; clearInterval(hb); try { ws.close(); } catch {} } };
+  }
+  const transport = (room, onmsg, onstate) => (window.__emberTransport || realtime)(room, onmsg, onstate);
+  const vsSend = (p) => { if (vs) vs.net.send(Object.assign({ id: vs.id }, p)); };
+  const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
+  function vsOpen(room, host, name) {
+    if (vs) vsLeave();
+    vs = { room, host, name: cleanName(name), id: Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join(""), rival: null, round: 0, me: { score: 0, over: false }, sentAt: 0, lastS: -1, state: "connecting" };
+    store.d.name = store.d.name || vs.name; store.save();
+    vs.net = transport(room, vsGot, (st) => { if (!vs) return; vs.state = st; vsRoomUi(); });
+    vs.hiTimer = setInterval(() => { if (vs && !vs.rival) vsSend({ t: "hi", name: vs.name, host: vs.host }); }, 1500);
+    vs.watch = setInterval(vsWatch, 1000);
+    show("vsChoose", false); show("vsRoom", true); $("vsCodeShow").textContent = room; $("vsErr").textContent = ""; vsRoomUi();
+    vsSend({ t: "hi", name: vs.name, host: host });
+  }
+  function vsLeave() { if (!vs) return; try { vsSend({ t: "bye" }); } catch {} clearInterval(vs.hiTimer); clearInterval(vs.watch); clearTimeout(vs.cdTimer); try { vs.net.close(); } catch {} vs = null; }
+  function vsRoomUi() {
+    if (!vs) return; $("vsStart").style.display = vs.host ? "" : "none"; $("vsStart").disabled = !vs.rival; $("vsInvite").style.display = vs.host ? "" : "none";
+    $("vsStatus").textContent = vs.state === "error" ? "Could not open the room. Check your connection." : vs.state === "lost" ? "Reconnecting…" : vs.rival ? (vs.rival.name + " is here" + (vs.host ? ". Press Start." : ". Waiting for the host to start…")) : vs.host ? "Waiting for a friend to join…" : "Joining room…";
+  }
+  function vsGot(m) {
+    if (!vs || !m || typeof m !== "object" || m.id === vs.id) return;
+    const r = vs.rival, t = m.t;
+    if (t === "hi") {
+      if (!r) { if (vs.host === !!m.host) return; vs.rival = { id: m.id, name: cleanName(m.name), score: 0, over: false, left: false, seen: Date.now() }; vsSend({ t: "hi", name: vs.name, host: vs.host }); vsRoomUi(); toast(vs.rival.name + " joined"); }
+      else if (r.id !== m.id && vs.host) vsSend({ t: "full", to: m.id });
+      else if (r.id === m.id) r.seen = Date.now();
+      return;
+    }
+    if (t === "full") { if (m.to === vs.id) { $("vsErr").textContent = "That room is full."; vsLeave(); show("vsRoom", false); show("vsChoose", true); } return; }
+    if (!r || r.id !== m.id) return;
+    r.seen = Date.now();
+    if (t === "start") { if (!vs.host && m.round > vs.round && mode !== "play") vsCountdown(m.seed, m.round); }
+    else if (t === "s") { r.score = Number(m.s) || 0; updateRival(); }
+    else if (t === "o") { r.score = Number(m.s) || 0; r.over = true; updateRival(); if (mode === "play") toast(r.name + " is out: " + fmt(r.score)); if (mode === "over") vsRender(); }
+    else if (t === "req") { r.wants = true; if (vs.host && mode === "over") vsStartRound(); else if (vs.host) toast(r.name + " wants a rematch"); }
+    else if (t === "bye") { r.left = true; r.over = true; updateRival(); if (mode === "over") vsRender(); else if (mode === "menu") {} else toast(r.name + " left"); vsRoomUi(); }
+  }
+  function vsWatch() {
+    if (!vs || !vs.rival || vs.rival.over) return;
+    if ((mode === "play" || mode === "over") && Date.now() - vs.rival.seen > 12000) { vs.rival.over = true; vs.rival.left = true; toast(vs.rival.name + " lost connection"); updateRival(); if (mode === "over") vsRender(); }
+  }
+  function vsStartRound() {
+    if (!vs || !vs.host) return; if (!vs.rival) { toast("Waiting for a friend"); return; }
+    vs.rival.wants = false; const round = vs.round + 1, seed = "vs-" + vs.room + "-" + round; vsSend({ t: "start", seed, round }); vsCountdown(seed, round);
+  }
+  function vsCountdown(seed, round) {
+    vs.round = round; mode = "count"; show("vs", false); show("over", false); show("menu", false); show("count", true); let n = 3;
+    const tick = () => { if (!vs) return; if (n > 0) { $("countNum").textContent = n; $("countSub").textContent = "vs " + vs.rival.name; SFX.rotate(); n--; vs.cdTimer = setTimeout(tick, 900); } else { $("countNum").textContent = "GO"; vs.cdTimer = setTimeout(() => startRun("versus", seed), 350); } };
+    tick();
+  }
+  function updateRival() {
+    const el = $("rival"); if (!vs || !vs.rival || runMode !== "versus") return; const mine = game ? game.score : 0, d = mine - vs.rival.score;
+    el.textContent = ""; const a = document.createElement("b"), c = document.createElement("span"); a.textContent = vs.rival.name + (vs.rival.over ? " (out)" : ""); c.textContent = fmt(vs.rival.score) + "  " + (d > 0 ? "▲ " + fmt(d) : d < 0 ? "▼ " + fmt(-d) : "level");
+    el.className = d > 0 ? "ahead" : d < 0 ? "behind" : ""; el.append(a, c);
+  }
+  function vsFinish() {
+    vs.me.over = true; vs.me.score = game.score; vsSend({ t: "o", s: game.score });
+    $("finalScore").textContent = fmt(game.score); $("finalStats").textContent = game.lines + " lines · level " + game.level + " · " + game.surges + " surge" + (game.surges === 1 ? "" : "s");
+    show("nameForm", false); $("finalRank").textContent = ""; $("unlockMsg").textContent = ""; $("share").style.display = "none"; $("again").textContent = "Rematch"; vsRender();
+    overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 900);
+  }
+  function vsRender() {
+    if (!vs || !vs.rival) return; const r = vs.rival, mine = vs.me.score, n = r.name;
+    $("finalMsg").textContent = !r.over ? "Waiting for " + n + " to finish… (" + fmt(r.score) + " now)" : mine > r.score ? "You win! " + fmt(mine) + " to " + fmt(r.score) : mine < r.score ? n + " wins, " + fmt(r.score) + " to " + fmt(mine) : "A draw at " + fmt(mine);
+    $("again").disabled = !r.over && !r.left;
+  }
+  $("openVs").onclick = () => { $("vsName").value = store.d.name || ""; show("vsChoose", true); show("vsRoom", false); $("vsErr").textContent = ""; show("vs", true); };
+  $("vsBack").onclick = () => { if (vs) vsLeave(); show("vs", false); show("menu", true); };
+  $("vsCreate").onclick = () => vsOpen(roomCode(), true, $("vsName").value);
+  $("vsJoin").onclick = () => { const c = $("vsCode").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (c.length < 4) { $("vsErr").textContent = "Enter the room code from your friend."; return; } vsOpen(c, false, $("vsName").value); };
+  $("vsStart").onclick = vsStartRound;
+  $("vsInvite").onclick = () => share("Race me on Emberfall! Same pieces, live scores. Room " + vs.room + "\n" + INVITE_URL + "/?room=" + vs.room);
+  const urlRoom = new URLSearchParams(location.search).get("room");
+
   // ---------- main loop ----------
   function frame(now) {
     const dt = Math.min(50, now - last || 16); last = now; time = now / 1000;
@@ -321,6 +420,7 @@
       if (ptr && !ptr.moved && !ptr.held && performance.now() - ptr.t > 180) ptr.held = true; // press and hold: the piece falls faster
       if (ptr && ptr.held) { holdT += dt; while (holdT >= 26) { holdT -= 26; game.softDrop(); } } else holdT = 0;
       game.tick(dt); handle(game.takeEvents()); updateHud();
+      if (runMode === "versus" && vs) { const now = performance.now(); if ((game.score !== vs.lastS && now - vs.sentAt > 350) || now - vs.sentAt > 2000) { vs.sentAt = now; vs.lastS = game.score; vsSend({ t: "s", s: game.score }); } updateRival(); }
       if (game.over && mode === "play") gameOver();
     } else if (mode === "over" && game) { handle(game.takeEvents()); }
     for (const p of particles) { p.t += dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += (p.g || 0) * dt / 1000; p.vx *= 0.995; } particles = particles.filter((p) => p.t < p.life);
@@ -334,7 +434,7 @@
   window.addEventListener("keydown", (e) => {
     if (e.repeat && /Arrow|^[adsx]$/i.test(e.key)) { e.preventDefault(); return; }
     const k = e.key;
-    if (mode === "menu" || mode === "over") { if (k === "Enter" || k === " ") { e.preventDefault(); startRun(mode === "over" ? runMode : "daily"); } return; }
+    if (mode === "menu" || mode === "over") { if (runMode === "versus" && mode === "over") return; if (k === "Enter" || k === " ") { e.preventDefault(); startRun(mode === "over" ? runMode : "daily"); } return; }
     if (k === "p" || k === "P" || k === "Escape") { pause(mode === "play"); return; }
     if (mode !== "play") return;
     if (k === "ArrowLeft" || k === "a") { e.preventDefault(); keys.l = true; das = { dir: -1, t: 0, rep: 0 }; act((g) => g.move(-1)); }
@@ -373,7 +473,7 @@
   board.addEventListener("contextmenu", (e) => e.preventDefault());
 
   $("playDaily").onclick = () => startRun("daily"); $("playEndless").onclick = () => startRun("endless");
-  $("again").onclick = () => startRun(runMode); $("share").onclick = share; $("shMore").onclick = shareMore; $("shCopy").onclick = shareCopy; $("shClose").onclick = () => show("shareSheet", false);
+  $("again").onclick = () => { if (runMode === "versus" && vs) { if (vs.host) vsStartRound(); else { vsSend({ t: "req" }); toast("Asked " + vs.rival.name + " for a rematch"); } } else startRun(runMode); }; $("share").onclick = () => share(); $("shMore").onclick = shareMore; $("shCopy").onclick = shareCopy; $("shClose").onclick = () => show("shareSheet", false);
   $("holdBox").onclick = () => act((g) => g.holdPiece()); $("pauseBtn").onclick = () => pause(mode === "play");
   $("resume").onclick = () => pause(false); $("toMenu1").onclick = toMenu; $("toMenu2").onclick = toMenu;
   $("openLb").onclick = () => openLb("daily"); $("lbClose").onclick = () => show("lb", false);
@@ -387,6 +487,6 @@
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 
   window.__ember = { get game() { return game; }, get mode() { return mode; } }; // handy for tests
-  applyTheme(store.d.theme); refreshMenu(); resize(); requestAnimationFrame(frame);
+  applyTheme(store.d.theme); refreshMenu(); if (urlRoom) { $("vsName").value = store.d.name || ""; $("vsCode").value = urlRoom.toUpperCase().slice(0, 5); show("vsChoose", true); show("vsRoom", false); show("vs", true); } resize(); requestAnimationFrame(frame);
   if (LN && store.d.remind && store.d.remind.on) scheduleReminder();
 })();

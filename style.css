@@ -53,3 +53,18 @@ a.link{text-align:center}
 
 .shareGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:300px}
 .shareGrid a,.shareGrid button{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:14px 8px;text-align:center;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}
+
+#rival{margin-top:2px;font-size:12px;color:var(--mut);display:flex;gap:6px;justify-content:center;align-items:baseline}
+#rival b{color:var(--txt);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rival.ahead span{color:#6fcf97}#rival.behind span{color:#ff8a6b}
+#vsChoose,#vsRoom{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:320px}
+#vsChoose input,.vsjoin input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit;text-align:center;text-transform:none}
+.vsjoin{display:flex;gap:8px;width:100%}.vsjoin input{text-transform:uppercase;letter-spacing:3px}.vsjoin .big{width:auto;padding:12px 18px}
+#vsCodeShow{font-size:38px;font-weight:900;letter-spacing:8px;color:var(--gold)}
+#countNum{font-size:96px;font-weight:900;color:var(--ember)}#countSub{color:var(--mut)}
+.big:disabled{opacity:.45}
+#menu{overflow-y:auto}
+a.link{color:var(--mut);font-size:13px;text-decoration:underline;padding:6px}
+#menu{justify-content:flex-start;gap:8px}#menu>:first-child{margin-top:auto}#menu>:last-child{margin-bottom:auto}
+#menu button.big{padding:10px 14px;font-size:16px}
+#menu .tag{margin:0}

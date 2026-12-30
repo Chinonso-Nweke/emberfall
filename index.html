@@ -14,7 +14,7 @@
 <div id="app">
   <div id="top">
     <button id="holdBox" class="box" aria-label="Hold piece"><span>HOLD</span><canvas id="holdC" width="96" height="64"></canvas></button>
-    <div id="scoreBox"><div id="score">0</div><div id="sub">Level 1 · 0 lines</div><div id="modeTag"></div></div>
+    <div id="scoreBox"><div id="score">0</div><div id="sub">Level 1 · 0 lines</div><div id="modeTag"></div><div id="rival" class="hidden"></div></div>
     <div class="box" id="nextBox"><span>NEXT</span><canvas id="nextC" width="168" height="64"></canvas></div>
     <button id="pauseBtn" class="icon" aria-label="Pause">❚❚</button>
   </div>
@@ -32,12 +32,20 @@
         <li><b>Sparks:</b> clear a line with a glowing block for a big bonus.</li>
       </ul>
       <p class="keys">Drag to move, tap to rotate, hold to fall faster, flick down to drop, flick up to hold.<br>Keyboard: arrows, Z/X rotate, Space drop, C hold, P pause.</p></div>
+      <button id="openVs" class="big alt"><span>Play a friend</span><small>Live race, same pieces</small></button>
       <button id="openLb" class="big alt"><span>Leaderboard</span><small id="lbInfo">Today's best players</small></button>
       <div id="themes" role="group" aria-label="Block style"></div>
       <div id="remindRow" class="hidden"><button id="remindBtn" class="link">Daily reminder: off</button><input id="remindTime" type="time" value="18:00" class="hidden" aria-label="Reminder time"></div>
       <a id="getApp" class="link" href="Emberfall.apk" download>Download the Android app</a>
       <button id="soundBtn" class="link">Sound: on</button>
     </div>
+    <div id="vs" class="overlay hidden"><h2>Play a friend</h2>
+      <div id="vsChoose"><input id="vsName" maxlength="14" placeholder="Your name" autocomplete="nickname" aria-label="Your name">
+        <button id="vsCreate" class="big"><span>Create a room</span><small>Then invite a friend</small></button>
+        <div class="vsjoin"><input id="vsCode" maxlength="5" placeholder="Room code" autocapitalize="characters" aria-label="Room code"><button id="vsJoin" class="big alt">Join</button></div></div>
+      <div id="vsRoom" class="hidden"><div id="vsCodeShow"></div><p id="vsStatus"></p><button id="vsStart" class="big">Start</button><button id="vsInvite" class="big alt">Invite a friend</button></div>
+      <div id="vsErr" class="err"></div><button id="vsBack" class="link">Back</button></div>
+    <div id="count" class="overlay hidden"><div id="countNum"></div><p id="countSub"></p></div>
     <div id="lb" class="overlay hidden"><h2>Leaderboard</h2>
       <div class="tabs"><button id="lbDaily" class="on">Today</button><button id="lbEndless">All time</button></div>
       <div id="lbList" class="lblist"></div><button id="lbClose" class="link">Close</button></div>

@@ -43,11 +43,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); 
   ok(await p.isVisible("#share"), "daily run can be shared");
   await p.click("#share"); ok((await p.locator("#shareSheet a").count()) >= 5 && (await p.getAttribute("#shX", "href")).includes("twitter.com") && (await p.getAttribute("#shSnap", "href")).includes("snapchat.com"), "share sheet offers WhatsApp, X, Snapchat, Telegram, Facebook"); await p.click("#shClose");
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("emberfall_v1"))); ok(saved.daily.best > 0 && saved.streak.count === 1, "best score and streak are saved");
-  await p.click("#again"); await p.waitForFunction(() => window.__ember.mode === "play"); ok(/try 2/.test(await p.textContent("#modeTag")), "one tap restarts, try 2");
-  // same pieces on every try of the daily run
-  const seqA = await p.evaluate(() => { const g = window.__ember.game; return [g.piece.type, ...g.next.map((n) => n.t)].join(""); });
-  await p.keyboard.press("Escape"); await p.click("#toMenu1"); await p.click("#playDaily"); await p.waitForFunction(() => window.__ember.mode === "play");
-  const seqB = await p.evaluate(() => { const g = window.__ember.game; return [g.piece.type, ...g.next.map((n) => n.t)].join(""); }); ok(seqA === seqB, "every try today starts with the same pieces: " + seqA);
+  await p.click("#again"); await p.waitForFunction(() => window.__ember.mode === "play"); ok(/Practice/.test(await p.textContent("#modeTag")), "a retry is a practice run with fresh pieces");
   await p.screenshot({ path: "/tmp/ember-play.png" });
   // endless mode
   await p.keyboard.press("Escape"); await p.click("#toMenu1"); await p.click("#playEndless"); await p.waitForFunction(() => window.__ember.mode === "play"); ok(/Endless/.test(await p.textContent("#modeTag")), "endless mode starts");
