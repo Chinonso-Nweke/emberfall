@@ -51,19 +51,26 @@
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
   }
+  function noise(dur, vol, delay = 0) {
+    if (muted) return; const a = audio(); if (!a) return; const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const src = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter(); src.buffer = buf; g.gain.value = vol; f.type = "lowpass"; f.frequency.value = 1600; src.connect(f); f.connect(g); g.connect(a.destination); src.start(a.currentTime + delay);
+  }
   const buzz = (ms) => { try { if (!muted && navigator.vibrate) navigator.vibrate(ms); } catch {} };
   const SFX = {
     move: () => tone(230, 0.03, "square", 0.018), rotate: () => tone(340, 0.04, "square", 0.025), hold: () => tone(440, 0.06, "triangle", 0.04),
     hard: () => tone(120, 0.09, "sawtooth", 0.05, -70), lock: () => tone(170, 0.06, "triangle", 0.045),
     rise: () => tone(80, 0.3, "sawtooth", 0.07, -40), spark: () => { tone(1568, 0.14, "sine", 0.05); tone(2093, 0.18, "sine", 0.04, 0, 0.07); },
     surge: () => { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, "triangle", 0.06, 0, i * 0.06)); }, surgeend: () => tone(500, 0.3, "sine", 0.04, -300),
+    quake: () => { tone(46, 1.1, "sawtooth", 0.09, -8); tone(61, 0.9, "square", 0.035, -10, 0.1); noise(0.9, 0.08); },
+    shatter: () => { noise(0.7, 0.22); tone(90, 0.35, "sawtooth", 0.07, -50); [1800, 2400, 1500, 2900].forEach((f, i) => tone(f, 0.08, "triangle", 0.025, -700, i * 0.03)); },
     over: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, "sawtooth", 0.05, -20, i * 0.16)),
     clear: (n, heat) => { const base = 392 * (1 + Math.min(heat, 100) / 250); [0, 4, 7, 12].slice(0, n + 1).forEach((s, i) => tone(base * Math.pow(2, s / 12), 0.16, "triangle", 0.06, 0, i * 0.05)); },
   };
 
   // ---------- state ----------
   let game = null, mode = "menu", runMode = "daily", last = 0, overTimer = 0, shake = 0, flash = 0, flashColor = "255,60,40";
-  let particles = [], banners = [], prevLevel = 1, cell = 24, bar = 10, dpr = 1, time = 0;
+  let quake = null, particles = [], banners = [], prevLevel = 1, cell = 24, bar = 10, dpr = 1, time = 0;
   const keys = { l: false, r: false, d: false };
   let das = { dir: 0, t: 0, rep: 0 }, downT = 0, holdT = 0, ptr = null;
 
@@ -120,7 +127,7 @@
     $("finalRank").textContent = "Rank " + r.rank + " of " + r.total + (runMode === "daily" ? " today" : " all time");
     show("nameForm", false);
   }
-  function toMenu() { if (vs) vsLeave(); mode = "menu"; game = null; show("rival", false); $("pauseBtn").style.visibility = ""; show("menu", true); show("paused", false); show("over", false); refreshMenu(); render(); }
+  function toMenu() { if (vs) vsLeave(); mode = "menu"; game = null; quake = null; show("rival", false); $("pauseBtn").style.visibility = ""; show("menu", true); show("paused", false); show("over", false); refreshMenu(); render(); }
 
   function startRun(m, seed) {
     let practice = false;
@@ -136,7 +143,7 @@
     } else if (m === "versus") { $("modeTag").textContent = "Versus"; vs.me = { score: 0, over: false }; vs.rival.score = 0; vs.rival.over = false; vs.rival.left = false; vs.rival.seen = Date.now(); vs.sentAt = 0; vs.lastS = -1; updateRival(); }
     else $("modeTag").textContent = practice ? "Practice · fresh pieces" : "Endless";
     show("rival", m === "versus"); $("again").disabled = false; if (m !== "versus") $("again").textContent = "Play again";
-    store.save(); particles = []; banners = []; shake = 0; flash = 0; prevLevel = 1; holdT = 0; ptr = null; keys.l = keys.r = keys.d = false; das.dir = 0;
+    store.save(); particles = []; banners = []; shake = 0; flash = 0; prevLevel = 1; holdT = 0; ptr = null; quake = null; keys.l = keys.r = keys.d = false; das.dir = 0;
     show("menu", false); show("over", false); show("paused", false); last = performance.now(); updateHud();
   }
   function pause(on) {
@@ -146,7 +153,7 @@
   }
 
   function gameOver() {
-    mode = "over"; SFX.over(); buzz([60, 40, 120]);
+    mode = "over"; startQuake(); SFX.quake(); buzz([50, 30, 50, 30, 50, 30, 140]);
     if (runMode === "versus") { const st = stats(); st.score = Math.max(st.score, game.score); st.surges += game.surges; st.lines += game.lines; store.d.maxLevel = Math.max(store.d.maxLevel || 1, game.level); store.save(); vsFinish(); return; }
     let best = 0, newBest = false;
     if (runMode === "daily") { const d = dailyRec(); best = d.best; if (game.score > d.best) { newBest = d.best > 0 || true; d.best = game.score; } }
@@ -166,7 +173,7 @@
     $("finalRank").textContent = ""; $("nameErr").textContent = "";
     if (store.d.name && game.score > 0) { show("nameForm", false); submitScore(store.d.name).catch(() => { $("finalRank").textContent = "Could not reach the leaderboard"; }); }
     else show("nameForm", game.score > 0), $("nameInput").value = store.d.name || "";
-    overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 900);
+    overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 2300);
   }
   function shareText() {
     const d = dailyRec();
@@ -208,6 +215,38 @@
       c.save(); c.globalCompositeOperation = "lighter"; const g = c.createLinearGradient(0, (y - 0.6) * cell, 0, (y + 1.6) * cell);
       g.addColorStop(0, "rgba(255,150,60,0)"); g.addColorStop(0.5, "rgba(255,170,80," + inten + ")"); g.addColorStop(1, "rgba(255,150,60,0)"); c.fillStyle = g; c.fillRect(bar, (y - 0.6) * cell, W * cell, cell * 2.2); c.restore();
     }
+  }
+  const QUAKE_CRACK = 0.6;
+  function startQuake() {
+    const cracks = [];
+    for (let k = 0; k < 4; k++) { let x = bar + W * cell * (0.12 + Math.random() * 0.76), y = 0; const pts = [[x, y]]; while (y < H * cell) { y += cell * (0.5 + Math.random() * 0.9); x += (Math.random() - 0.5) * cell * 1.6; pts.push([x, y]); } cracks.push({ pts, d: Math.random() * 0.25 }); }
+    quake = { t: 0, cracks, shards: [], shattered: false };
+  }
+  function shatter() {
+    quake.shattered = true; SFX.shatter(); buzz([120, 40, 200]); shake = 16; flash = 0.5; flashColor = "255,200,150";
+    const hs = cell / 2;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (!v) continue;
+      for (let i = 0; i < 4; i++) { const sx = bar + x * cell + (i % 2) * hs, sy = y * cell + (i >> 1) * hs;
+        quake.shards.push({ x: sx + hs / 2, y: sy + hs / 2, vx: (Math.random() - 0.5) * cell * 9 + ((i % 2) - 0.5) * cell * 3, vy: -Math.random() * cell * 8 + ((i >> 1) - 0.5) * cell * 2, r: Math.random() * 6, vr: (Math.random() - 0.5) * 14, s: hs * (0.8 + Math.random() * 0.25), c: COLORS[v[0]] || "#888" }); }
+      if (Math.random() < 0.5) particles.push({ k: "smoke", x: bar + (x + 0.5) * cell, y: (y + 0.5) * cell, vx: (Math.random() - 0.5) * 40, vy: -(10 + Math.random() * 30), g: 0, life: 1.4 + Math.random() * 0.8, t: 0, s: cell * (0.5 + Math.random() * 0.5) }); }
+  }
+  function drawQuake(c, cw, ch) { // cracks across the board, then the pieces of every tile fall away
+    const t = quake.t;
+    if (!quake.shattered) {
+      const k = Math.min(1, t / QUAKE_CRACK); c.save(); c.lineCap = "round"; c.lineJoin = "round";
+      for (const cr of quake.cracks) { const upto = Math.max(0, Math.min(1, (k - cr.d) / (1 - cr.d))) * (cr.pts.length - 1); c.beginPath(); c.moveTo(cr.pts[0][0], cr.pts[0][1]);
+        for (let i = 1; i <= Math.floor(upto); i++) c.lineTo(cr.pts[i][0], cr.pts[i][1]);
+        const fi = Math.floor(upto), fr = upto - fi; if (fi < cr.pts.length - 1) c.lineTo(cr.pts[fi][0] + (cr.pts[fi + 1][0] - cr.pts[fi][0]) * fr, cr.pts[fi][1] + (cr.pts[fi + 1][1] - cr.pts[fi][1]) * fr);
+        c.strokeStyle = "rgba(255,170,90," + 0.5 * k + ")"; c.lineWidth = 5; c.stroke(); c.strokeStyle = "rgba(255,240,220," + (0.4 + 0.5 * k) + ")"; c.lineWidth = 1.6; c.stroke(); }
+      c.restore();
+    } else {
+      const a = Math.max(0, 1 - (t - QUAKE_CRACK) / 1.25);
+      for (const p of quake.shards) { c.save(); c.globalAlpha = a; c.translate(p.x, p.y); c.rotate(p.r); c.fillStyle = p.c; c.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.35); c.restore(); }
+    }
+    const ta = Math.max(0, Math.min(1, (t - 0.95) / 0.45));
+    if (ta > 0) { c.save(); c.globalAlpha = ta; c.translate(bar + W * cell / 2, ch * 0.42); c.scale(1 + (1 - ta) * 0.25, 1 + (1 - ta) * 0.25); c.textAlign = "center";
+      c.shadowColor = "rgba(220,50,40,.9)"; c.shadowBlur = 24; c.fillStyle = "#f4efe6"; c.font = "900 " + Math.round(cell * 1.55) + "px system-ui,sans-serif"; c.fillText("GAME", 0, 0); c.fillText("OVER", 0, cell * 1.7);
+      c.shadowBlur = 0; c.fillStyle = "#ff9b6a"; c.font = "800 " + Math.round(cell * 0.7) + "px system-ui,sans-serif"; c.fillText(fmt(game.score), 0, cell * 3.2); c.restore(); }
   }
   function handle(ev) {
     for (const e of ev) {
@@ -284,7 +323,8 @@
       if (low && !surging) { c.fillStyle = "rgba(255,60,40," + (0.25 + 0.2 * Math.sin(time * 10)) + ")"; c.fillRect(bar, (H - 1) * cell, W * cell, cell); }
       // locked cells
       const burnSet = game.burning ? game.burning.ys : [];
-      for (let y = 0; y < H; y++) { if (burnSet.includes(y)) continue; for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (v) drawCell(c, bar + x * cell, y * cell, cell, v[0], v.endsWith("*"), false); } }
+      const qk = quake ? Math.min(1, quake.t / QUAKE_CRACK) : 0;
+      if (!(quake && quake.shattered)) for (let y = 0; y < H; y++) { if (burnSet.includes(y)) continue; for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (v) drawCell(c, bar + x * cell + (qk ? Math.sin(time * 70 + x * 5 + y * 3) * cell * 0.05 * qk : 0), y * cell + (qk ? Math.cos(time * 63 + x * 3 + y * 7) * cell * 0.05 * qk : 0), cell, v[0], v.endsWith("*"), false); } }
       drawBurning(c);
       // ghost + piece
       if (!game.over && game.piece) {
@@ -300,6 +340,7 @@
       let top = H; for (let y = 0; y < H && top === H; y++) if (game.board[y].some(Boolean)) top = y;
       if (top <= 5 && !game.over) { const a = (0.12 + 0.1 * Math.sin(time * 6)) * (6 - top) / 6; const g = c.createLinearGradient(0, 0, 0, cell * 6); g.addColorStop(0, "rgba(255,40,40," + a * 2 + ")"); g.addColorStop(1, "rgba(255,40,40,0)"); c.fillStyle = g; c.fillRect(bar, 0, W * cell, cell * 6); }
     }
+    if (quake && game) drawQuake(c, cw, ch);
     // particles
     for (const p of particles) if (p.k === "smoke") { const f = p.t / p.life; c.fillStyle = "rgba(78,66,72," + 0.2 * (1 - f) * Math.min(1, f * 6) + ")"; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + f), 0, 7); c.fill(); }
     c.save(); c.globalCompositeOperation = "lighter";
@@ -395,7 +436,7 @@
     vs.me.over = true; vs.me.score = game.score; vsSend({ t: "o", s: game.score });
     $("finalScore").textContent = fmt(game.score); $("finalStats").textContent = game.lines + " lines · level " + game.level + " · " + game.surges + " surge" + (game.surges === 1 ? "" : "s");
     show("nameForm", false); $("finalRank").textContent = ""; $("unlockMsg").textContent = ""; $("share").style.display = "none"; $("again").textContent = "Rematch"; vsRender();
-    overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 900);
+    overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 2300);
   }
   function vsRender() {
     if (!vs || !vs.rival) return; const r = vs.rival, mine = vs.me.score, n = r.name;
@@ -425,6 +466,8 @@
     } else if (mode === "over" && game) { handle(game.takeEvents()); }
     for (const p of particles) { p.t += dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += (p.g || 0) * dt / 1000; p.vx *= 0.995; } particles = particles.filter((p) => p.t < p.life);
     for (const b of banners) b.t += dt / 1000; banners = banners.filter((b) => b.t < 1.1);
+    if (quake) { quake.t += dt / 1000; if (!quake.shattered) { shake = Math.max(shake, 3 + 9 * Math.min(1, quake.t / QUAKE_CRACK)); if (quake.t >= QUAKE_CRACK) shatter(); }
+      else for (const p of quake.shards) { p.vy += cell * 38 * dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.r += p.vr * dt / 1000; } }
     shake *= Math.pow(0.001, dt / 1000); flash = Math.max(0, flash - dt / 600);
     render(); requestAnimationFrame(frame);
   }
