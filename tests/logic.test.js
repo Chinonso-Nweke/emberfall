@@ -49,6 +49,18 @@ const fillRows = (g, rows, gapX) => { for (const y of rows) for (let x = 0; x < 
   g.tick(200); ok(g.burning && g.piece === null, "still burning after 200ms"); g.tick(300);
   ok(g.burning === null && g.piece && !g.board[19].every(Boolean), "the row collapses and the next piece arrives"); }
 { const g = new Game("t", { clearDelay: 400 }); g.tideLeft = 1; fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; g.piece.x -= g.cells()[0][0]; g.board[0][5] = "G"; g.hardDrop(); ok(g.risen === 0, "the tide waits for the burn to finish"); g.tick(500); ok(g.piece !== null, "play continues after the burn"); }
+// Relics, daily twists, sabotage, weeks
+{ const E2 = require("../game.js"); ok(E2.weekStart("2026-12-30") === "2026-12-28" && E2.weekStart("2026-12-28") === "2026-12-28" && E2.weekStart("2027-01-03") === "2026-12-28", "weeks start on Monday");
+  ok(new Set(Array.from({ length: 7 }, (_, i) => E2.mutatorFor(i + 1).id)).size === 7 && E2.mutatorFor(1).id === E2.mutatorFor(8).id, "the daily twist rotates through 7 rules");
+  const g = new Game("r", { relics: true, clearDelay: 0 }); g.lines = 9; fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; g.piece.x -= g.cells()[0][0]; g.board[0][5] = "G"; g.hardDrop();
+  ok(g.level === 2 && g.pendingRelic && g.choices.length === 3, "a new level offers 3 relics");
+  const y0 = g.piece && g.piece.y; ok(g.move(1) === false && g.hardDrop() === undefined, "the game waits while you choose"); g.tick(5000); ok(!g.piece || g.piece.y === y0, "time stands still during the choice");
+  ok(g.takeRelic("nope") === false && g.takeRelic(g.choices[0]) === true && g.relics.length === 1 && !g.pendingRelic, "picking a relic resumes play");
+  const h = new Game("m", { mutator: "nohold" }); ok(h.holdPiece() === false, "No Hold mutator blocks holding");
+  const f = new Game("m", { mutator: "fasttide" }), n = new Game("m"); ok(f.tideMax < n.tideMax, "Rising Tide shortens the tide");
+  const k = new Game("m"); k.relics.push("keeper"); ok(k.tideMax === n.tideMax + 2, "Tide Keeper lengthens the tide"); k.relics.push("second"); ok(k.holdsMax === 2, "second wind allows two holds"); 
+  const s = new Game("s"); s.incoming = 2; const r0 = s.risen; s.settle(); ok(s.risen === r0 + 2 && s.incoming === 0, "incoming rubble from a rival rises before the next piece");
+  const hs = new Game("m", { mutator: "hotstart" }); ok(hs.heat === 60, "Hot Start begins at 60 heat"); }
 // Spark bonus
 { const a = mk(), b = mk(); for (const g of [a, b]) { fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; }
   const dropOn = (g, spark) => { g.piece.rot = 1; g.piece.spark = spark; g.piece.x = 0; g.piece.x -= g.cells()[0][0]; g.piece.y = 16; g.board[0][5] = "G"; g.hardDrop(); };

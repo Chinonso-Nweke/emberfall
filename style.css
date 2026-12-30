@@ -68,3 +68,11 @@ a.link{color:var(--mut);font-size:13px;text-decoration:underline;padding:6px}
 #menu{justify-content:flex-start;gap:8px}#menu>:first-child{margin-top:auto}#menu>:last-child{margin-bottom:auto}
 #menu button.big{padding:10px 14px;font-size:16px}
 #menu .tag{margin:0}
+
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:320px}.row2 .big{max-width:none;padding:9px 6px;font-size:15px}.row2.links{display:flex;justify-content:center;gap:14px}
+.shareGrid .wide{grid-column:1/3;background:linear-gradient(180deg,#ff9b4a,#ff6a1f);color:#1a0d05;border:0}
+#relicList{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}.big.relic{text-align:center}
+#relicBar{position:fixed;left:0;right:0;font-size:10px;color:var(--mut);text-align:center;pointer-events:none;margin-top:-1px;min-height:0}
+.mini{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}.mini.x{color:var(--mut)}
+#myCode{letter-spacing:3px;color:var(--gold)}.vsjoin .nm2{text-transform:none;letter-spacing:0}
+#friends .vsjoin input{padding:10px 6px}

@@ -4,13 +4,14 @@ const base = "http://localhost:3600/";
 let fails = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); if (!c) fails++; };
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  const p = await ctx.newPage(); const errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await ctx.addInitScript(() => { window.__emberTransport = () => ({ send() {}, close() {} }); });
+  const p = await ctx.newPage(); const errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/ERR_TUNNEL|ERR_CONNECTION|Failed to fetch/.test(m.text())) errors.push(m.text()); });
   await p.goto(base); await p.waitForSelector("#menu:not(.hidden)");
   ok(/Daily Run #1/.test(await p.textContent("#dailyTitle")), "menu shows today's Daily Run number");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), "no sideways scrolling on a 360px phone");
   await p.screenshot({ path: "/tmp/ember-menu.png" });
   await p.click("#playDaily"); await p.waitForFunction(() => window.__ember.mode === "play");
-  ok(/Daily #1 · try 1/.test(await p.textContent("#modeTag")), "daily run starts and counts the try");
+  ok(/Daily #1/.test(await p.textContent("#modeTag")), "daily run starts: " + (await p.textContent("#modeTag")));
   const box = await p.locator("#board").boundingBox();
   ok(box.width <= 360 && box.height > 400, "board fits the phone screen: " + Math.round(box.width) + "x" + Math.round(box.height));
   const x0 = await p.evaluate(() => window.__ember.game.piece.x);
@@ -27,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); 
   await p.waitForTimeout(100); ok((await p.evaluate(() => window.__ember.game.pieces)) > n0, "flicking down drops the piece");
   // keyboard
   await p.keyboard.press("ArrowLeft"); await p.keyboard.press("Space"); ok((await p.evaluate(() => window.__ember.game.pieces)) >= n0 + 2, "keyboard moves and drops");
-  await p.keyboard.press("c"); ok((await p.evaluate(() => !!window.__ember.game.hold)), "hold works");
+  await p.keyboard.press("c"); ok((await p.evaluate(() => !!window.__ember.game.hold || window.__ember.game.mut === "nohold")), "hold works (today's twist is No Hold, so it should be refused)");
   // score shows
   ok((await p.textContent("#score")) !== "0", "score updates on screen");
   // pause

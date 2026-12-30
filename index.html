@@ -18,6 +18,7 @@
     <div class="box" id="nextBox"><span>NEXT</span><canvas id="nextC" width="168" height="64"></canvas></div>
     <button id="pauseBtn" class="icon" aria-label="Pause">❚❚</button>
   </div>
+  <div id="relicBar"></div>
   <div id="meter" aria-label="Heat"><div id="heatFill"></div><span id="heatLabel">HEAT</span></div>
   <div id="stage">
     <canvas id="board" aria-label="Game board"></canvas>
@@ -25,6 +26,7 @@
       <h1>EMBER<b>FALL</b></h1>
       <p class="tag">Hold back the tide. Chase the surge.</p>
       <button id="playDaily" class="big"><span id="dailyTitle">Daily Run</span><small id="dailyInfo"></small></button>
+      <button id="playWeekly" class="big alt"><span>Weekly Tournament</span><small id="weeklyInfo"></small></button>
       <button id="playEndless" class="big alt"><span>Endless</span><small id="endlessInfo"></small></button>
       <div id="hints"><ul class="how">
         <li><b>Tide:</b> rubble rises every few pieces. Clear lines to hold it back.</li>
@@ -32,12 +34,12 @@
         <li><b>Sparks:</b> clear a line with a glowing block for a big bonus.</li>
       </ul>
       <p class="keys">Drag to move, tap to rotate, hold to fall faster, flick down to drop, flick up to hold.<br>Keyboard: arrows, Z/X rotate, Space drop, C hold, P pause.</p></div>
-      <button id="openVs" class="big alt"><span>Play a friend</span><small>Live race, same pieces</small></button>
+      <div class="row2"><button id="openVs" class="big alt"><span>Race a friend</span><small>Live, same pieces</small></button><button id="openFriends" class="big alt"><span>Friends</span><small id="friendsInfo"></small></button></div>
       <button id="openLb" class="big alt"><span>Leaderboard</span><small id="lbInfo">Today's best players</small></button>
       <div id="themes" role="group" aria-label="Block style"></div>
       <div id="remindRow" class="hidden"><button id="remindBtn" class="link">Daily reminder: off</button><input id="remindTime" type="time" value="18:00" class="hidden" aria-label="Reminder time"></div>
       <a id="getApp" class="link" href="Emberfall.apk" download>Download the Android app</a>
-      <button id="soundBtn" class="link">Sound: on</button>
+      <div class="row2 links"><button id="soundBtn" class="link">Sound: on</button><button id="musicBtn" class="link">Music: on</button></div>
     </div>
     <div id="vs" class="overlay hidden"><h2>Play a friend</h2>
       <div id="vsChoose"><input id="vsName" maxlength="14" placeholder="Your name" autocomplete="nickname" aria-label="Your name">
@@ -45,20 +47,27 @@
         <div class="vsjoin"><input id="vsCode" maxlength="5" placeholder="Room code" autocapitalize="characters" aria-label="Room code"><button id="vsJoin" class="big alt">Join</button></div></div>
       <div id="vsRoom" class="hidden"><div id="vsCodeShow"></div><p id="vsStatus"></p><button id="vsStart" class="big">Start</button><button id="vsInvite" class="big alt">Invite a friend</button></div>
       <div id="vsErr" class="err"></div><button id="vsBack" class="link">Back</button></div>
+    <div id="relic" class="overlay hidden"><h2>Choose a relic</h2><p class="tag">Time is paused. Press 1, 2 or 3.</p><div id="relicList"></div></div>
+    <div id="friends" class="overlay hidden"><h2>Friends</h2><p class="tag">Your code <b id="myCode"></b> <button id="copyCode" class="mini">Copy</button></p>
+      <div id="friendList" class="lblist"></div>
+      <div class="vsjoin"><input id="friendCode" maxlength="8" placeholder="Friend code" autocapitalize="characters" aria-label="Friend code"><input id="friendName" maxlength="14" placeholder="Name" aria-label="Friend name" class="nm2"><button id="friendAdd" class="big alt">Add</button></div>
+      <div id="friendErr" class="err"></div><button id="friendsBack" class="link">Back</button></div>
+    <div id="invite" class="overlay hidden"><h2 id="inviteText"></h2><button id="inviteJoin" class="big">Join the race</button><button id="inviteNo" class="link">Not now</button></div>
     <div id="count" class="overlay hidden"><div id="countNum"></div><p id="countSub"></p></div>
     <div id="lb" class="overlay hidden"><h2>Leaderboard</h2>
-      <div class="tabs"><button id="lbDaily" class="on">Today</button><button id="lbEndless">All time</button></div>
+      <div class="tabs"><button id="lbDaily" class="on">Today</button><button id="lbWeekly">Week</button><button id="lbEndless">All time</button></div>
       <div id="lbList" class="lblist"></div><button id="lbClose" class="link">Close</button></div>
     <div id="paused" class="overlay hidden"><h2>Paused</h2><button id="resume" class="big">Resume</button><button id="toMenu1" class="link">Menu</button></div>
     <div id="over" class="overlay hidden">
       <h2>Run over</h2><div id="finalScore">0</div><p id="finalMsg"></p><p id="finalStats" class="stats"></p><p id="finalRank" class="rank"></p><p id="unlockMsg" class="unlock"></p>
       <form id="nameForm" class="hidden"><input id="nameInput" maxlength="14" placeholder="Your name for the leaderboard" autocomplete="nickname" aria-label="Your name"><button class="big" type="submit">Join the leaderboard</button><div id="nameErr" class="err"></div></form>
+      <button id="addFriend" class="big alt hidden">Save as a friend</button>
       <button id="again" class="big">Play again</button>
       <button id="share" class="big alt">Share my score</button>
       <button id="toMenu2" class="link">Menu</button>
     </div>
     <div id="shareSheet" class="overlay hidden"><h2>Share your score</h2>
-      <div class="shareGrid"><a id="shWa" target="_blank" rel="noopener">WhatsApp</a><a id="shX" target="_blank" rel="noopener">X</a><a id="shSnap" target="_blank" rel="noopener">Snapchat</a><a id="shTg" target="_blank" rel="noopener">Telegram</a><a id="shFb" target="_blank" rel="noopener">Facebook</a><button id="shCopy" type="button">Copy text</button><button id="shMore" type="button">More apps…</button></div>
+      <div class="shareGrid"><button id="shImg" type="button" class="wide">Share as image</button><button id="shSave" type="button">Save image</button><button id="shCopy" type="button">Copy text</button><a id="shWa" target="_blank" rel="noopener">WhatsApp</a><a id="shX" target="_blank" rel="noopener">X</a><a id="shSnap" target="_blank" rel="noopener">Snapchat</a><a id="shTg" target="_blank" rel="noopener">Telegram</a><a id="shFb" target="_blank" rel="noopener">Facebook</a><button id="shMore" type="button">More apps…</button></div>
       <button id="shClose" class="link">Close</button></div>
   </div>
 </div>

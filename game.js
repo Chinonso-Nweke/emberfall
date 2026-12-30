@@ -29,6 +29,30 @@
     Q: { n: 5, c: [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2]] },
   };
   const TYPES = ["I", "O", "T", "S", "Z", "J", "L"], BONUS = ["X", "D", "V", "R", "P", "Q"], BONUS_CHANCE = 0.75;
+  // Relics: after every 10 lines (a new level) you pick 1 of 3.
+  const RELICS = [
+    { id: "slowburn", name: "Slow Burn", desc: "Surge lasts 4 seconds longer" },
+    { id: "gold", name: "Golden Sparks", desc: "Spark bonuses are worth double" },
+    { id: "keeper", name: "Tide Keeper", desc: "The tide waits 2 extra pieces" },
+    { id: "longview", name: "Long View", desc: "See the next 5 pieces" },
+    { id: "cinder", name: "Cinder Coat", desc: "Heat fades half as fast" },
+    { id: "heavy", name: "Steady Hands", desc: "Pieces lock a little later" },
+    { id: "second", name: "Second Wind", desc: "Hold twice per piece" },
+    { id: "scorch", name: "Scorcher", desc: "Line clears score 25% more" },
+  ];
+  // Daily twists: one rule bends each day, the same for everyone.
+  const MUTATORS = [
+    { id: "nohold", name: "No Hold", desc: "Holding is off today" },
+    { id: "fasttide", name: "Rising Tide", desc: "Rubble rises much faster" },
+    { id: "wild", name: "Wildcard Day", desc: "Two wildcards in every bag" },
+    { id: "sparkstorm", name: "Spark Storm", desc: "Sparks are everywhere" },
+    { id: "hotstart", name: "Hot Start", desc: "Begin with the heat at 60" },
+    { id: "rush", name: "Rush Hour", desc: "Everything falls much faster" },
+    { id: "mirror", name: "Mirror", desc: "Left and right are swapped" },
+  ];
+  const mutatorFor = (dayNum) => MUTATORS[((dayNum - 1) % MUTATORS.length + MUTATORS.length) % MUTATORS.length];
+  // The week starts on Monday (Lagos).
+  const weekStart = (d) => { const t = Date.parse(d + "T00:00:00Z"), dow = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - dow * 86400000).toISOString().slice(0, 10); };
   const KICK_ANY = [[0, 0], [1, 0], [-1, 0], [0, 1], [2, 0], [-2, 0]];
   // Standard Super Rotation System wall kicks. Written with y pointing up, as in the guideline; flipped when used.
   const K = (a) => a;
@@ -50,15 +74,16 @@
     // seed: a string for the Daily Run (same pieces for everyone), or nothing for Endless.
     constructor(seed, opts) {
       this.seed = seed || null; this.clearDelay = (opts && opts.clearDelay) || 0; this.burning = null;
+      this.relicsOn = !!(opts && opts.relics); this.mut = (opts && opts.mutator) || null; this.relics = []; this.pendingRelic = false; this.choices = []; this.incoming = 0; this.holdsUsed = 0;
       const mk = (salt) => (seed ? mulberry(hashStr(seed + salt)) : Math.random);
-      this.rngBag = mk("bag"); this.rngSpark = mk("spark"); this.rngGap = mk("gap");
+      this.rngRelic = mk("relic"); this.rngBag = mk("bag"); this.rngSpark = mk("spark"); this.rngGap = mk("gap");
       this.bag = []; this.queue = [];
       this.board = Array.from({ length: H }, () => Array(W).fill(null));
       this.score = 0; this.lines = 0; this.level = 1; this.over = false;
-      this.hold = null; this.canHold = true; this.events = []; this.lastClear = null;
+      this.hold = null; this.events = []; this.lastClear = null;
       this.fall = 0; this.lock = 0; this.lockResets = 0; this.piece = null;
       this.heat = 0; this.surge = 0; this.pieces = 0; this.bestHeat = 0; this.surges = 0; this.risen = 0;
-      this.tideLeft = tideInterval(1);
+      this.tideLeft = this.tideMax; if (this.mut === "hotstart") this.heat = 60;
       while (this.queue.length < 5) this.queue.push(this.draw());
       this.spawn();
     }
@@ -66,7 +91,8 @@
     draw() {
       if (!this.bag.length) {
         this.bag = TYPES.slice();
-        if (this.rngBag() < BONUS_CHANCE) this.bag.push(BONUS[Math.floor(this.rngBag() * BONUS.length)]);
+        if (this.rngBag() < BONUS_CHANCE || this.mut === "wild") this.bag.push(BONUS[Math.floor(this.rngBag() * BONUS.length)]);
+        if (this.mut === "wild") this.bag.push(BONUS[Math.floor(this.rngBag() * BONUS.length)]);
         for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rngBag() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
         if (!this.firstBagDone) { // the long bar always shows up early, so nobody goes a whole game without it
           this.firstBagDone = true; const n = this.bag.length, k = this.bag.indexOf("I");
@@ -74,10 +100,18 @@
         }
       }
       const t = this.bag.pop(), r1 = this.rngSpark(), r2 = this.rngSpark();
-      return { t, spark: r1 < SPARK_CHANCE ? Math.floor(r2 * 4) : -1 };
+      return { t, spark: r1 < (this.mut === "sparkstorm" ? 0.6 : SPARK_CHANCE) ? Math.floor(r2 * 4) : -1 };
     }
-    get next() { return this.queue.slice(0, 3); }
-    get tideMax() { return tideInterval(this.level); }
+    has(id) { return this.relics.includes(id); }
+    get next() { return this.queue.slice(0, this.has("longview") ? 5 : 3); }
+    get tideMax() { return Math.max(3, tideInterval(this.level) + (this.has("keeper") ? 2 : 0) - (this.mut === "fasttide" ? 3 : 0)); }
+    get surgeMs() { return SURGE_MS + (this.has("slowburn") ? 4000 : 0); }
+    get lockMs() { return LOCK_MS + (this.has("heavy") ? 250 : 0); }
+    get holdsMax() { return this.mut === "nohold" ? 0 : this.has("second") ? 2 : 1; }
+    get canHold() { return this.holdsUsed < this.holdsMax; }
+    get frozen() { return this.over || this.pendingRelic; }
+    pickRelics() { const pool = RELICS.filter((r) => !this.has(r.id)); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(this.rngRelic() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } return pool.slice(0, 3).map((r) => r.id); }
+    takeRelic(id) { if (!this.pendingRelic || !this.choices.includes(id)) return false; this.relics.push(id); this.pendingRelic = false; this.choices = []; return true; }
     fits(type, rot, x, y) {
       for (const [cx, cy] of cellsOf(type, rot)) {
         const bx = x + cx, by = y + cy;
@@ -99,12 +133,12 @@
     ghostY() { const p = this.piece; let y = p.y; while (this.fits(p.type, p.rot, p.x, y + 1)) y++; return y; }
     touched() { if (this.onGround() && this.lockResets < MAX_LOCK_RESETS) { this.lock = 0; this.lockResets++; } }
     move(dx) {
-      if (this.over || !this.piece) return false; const p = this.piece;
+      if (this.frozen || !this.piece) return false; const p = this.piece;
       if (!this.fits(p.type, p.rot, p.x + dx, p.y)) return false;
       p.x += dx; this.touched(); this.events.push("move"); return true;
     }
     rotate(dir) { // 1 = clockwise, -1 = anticlockwise
-      if (this.over || !this.piece) return false; const p = this.piece;
+      if (this.frozen || !this.piece) return false; const p = this.piece;
       if (p.type === "O") return false;
       const to = (p.rot + (dir > 0 ? 1 : 3)) % 4, table = p.type === "I" ? KICK_I : KICK_JLSTZ;
       if (SHAPES[p.type].n === 1) return false;
@@ -114,19 +148,19 @@
       return false;
     }
     softDrop() {
-      if (this.over || !this.piece) return false; const p = this.piece;
+      if (this.frozen || !this.piece) return false; const p = this.piece;
       if (!this.fits(p.type, p.rot, p.x, p.y + 1)) return false;
       p.y++; this.score += 1; this.fall = 0; return true;
     }
     hardDrop() {
-      if (this.over || !this.piece) return; const p = this.piece, y = this.ghostY();
+      if (this.frozen || !this.piece) return; const p = this.piece, y = this.ghostY();
       this.score += 2 * (y - p.y); p.y = y; this.events.push("hard"); this.lockPiece();
     }
     holdPiece() {
-      if (this.over || !this.piece || !this.canHold) return false;
+      if (this.frozen || !this.piece || !this.canHold) return false;
       const cur = { t: this.piece.type, spark: this.piece.spark }, prev = this.hold;
       this.hold = cur; this.spawn(prev || undefined);
-      this.canHold = false; this.events.push("hold"); return true;
+      this.holdsUsed++; this.events.push("hold"); return true;
     }
     lockPiece() {
       const p = this.piece; this.pieces++;
@@ -145,14 +179,15 @@
         const sparks = rows.reduce((a, r) => a + r.cells.filter((c) => c.endsWith("*")).length, 0);
         const ys = rows.map((r) => r.y), ysSet = new Set(ys);
         const mult = (1 + this.heat / 100) * (this.surge > 0 ? 2 : 1);
-        let points = Math.round(LINE_POINTS[n] * this.level * mult) + sparks * SPARK_POINTS * this.level;
+        let points = Math.round(LINE_POINTS[n] * this.level * mult * (this.has("scorch") ? 1.25 : 1)) + sparks * SPARK_POINTS * (this.has("gold") ? 2 : 1) * this.level;
         const perfect = this.board.every((r, y) => ysSet.has(y) || r.every((c) => !c));
         if (perfect) points += 3000 * this.level;
-        this.score += points; this.lines += n; this.level = Math.floor(this.lines / 10) + 1;
+        this.score += points; this.lines += n; const lv0 = this.level; this.level = Math.floor(this.lines / 10) + 1;
+        if (this.relicsOn && this.level > lv0 && RELICS.some((r) => !this.has(r.id))) { this.pendingRelic = true; this.choices = this.pickRelics(); this.events.push("relic"); }
         // Heat builds with every line, and sparks and big clears build more.
         if (this.surge <= 0) {
           this.heat += HEAT_PER_LINE * n + (n === 4 ? 20 : 0) + 15 * sparks;
-          if (this.heat >= 100) { this.heat = 0; this.surge = SURGE_MS; this.surges++; this.events.push("surge"); }
+          if (this.heat >= 100) { this.heat = 0; this.surge = this.surgeMs; this.surges++; this.events.push("surge"); }
         }
         this.bestHeat = Math.max(this.bestHeat, this.heat);
         this.tideLeft = Math.min(this.tideMax, this.tideLeft + 2 * n);
@@ -179,7 +214,8 @@
         this.tideLeft--;
         if (this.tideLeft <= 0) { this.rise(); this.tideLeft = this.tideMax; }
       }
-      this.canHold = true;
+      this.holdsUsed = 0;
+      while (this.incoming > 0 && !this.over) { this.incoming--; this.rise(); } // rubble sent by a rival
       if (!this.over) this.spawn();
     }
     rise() {
@@ -195,15 +231,16 @@
         if (this.burning.left <= 0) this.settle();
         return;
       }
+      if (this.pendingRelic) return; // choosing a relic: time stands still
       if (this.surge > 0) { this.surge -= ms; if (this.surge <= 0) { this.surge = 0; this.events.push("surgeend"); } }
-      else if (this.heat > 0) this.heat = Math.max(0, this.heat - (HEAT_DECAY * ms) / 1000);
+      else if (this.heat > 0) this.heat = Math.max(0, this.heat - (HEAT_DECAY * (this.has("cinder") ? 0.5 : 1) * ms) / 1000);
       if (this.onGround()) {
         this.lock += ms;
-        if (this.lock >= LOCK_MS) this.lockPiece();
+        if (this.lock >= this.lockMs) this.lockPiece();
         return;
       }
       this.lock = 0; this.fall += ms;
-      const g = gravityMs(this.level) * (this.surge > 0 ? 2 : 1);
+      const g = gravityMs(this.level) * (this.surge > 0 ? 2 : 1) * (this.mut === "rush" ? 0.45 : 1);
       while (this.fall >= g && !this.over) {
         this.fall -= g;
         const p = this.piece;
@@ -212,6 +249,6 @@
     }
     takeEvents() { const e = this.events; this.events = []; return e; }
   }
-  const api = { Game, W, H, SHAPES, TYPES, cellsOf, gravityMs, tideInterval, LOCK_MS, MAX_LOCK_RESETS, SURGE_MS, lagosDate, dayNumber, prevDate, hashStr, mulberry };
+  const api = { Game, RELICS, MUTATORS, mutatorFor, weekStart, W, H, SHAPES, TYPES, cellsOf, gravityMs, tideInterval, LOCK_MS, MAX_LOCK_RESETS, SURGE_MS, lagosDate, dayNumber, prevDate, hashStr, mulberry };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Ember = api;
 })(typeof window !== "undefined" ? window : globalThis);

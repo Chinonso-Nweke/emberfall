@@ -5,9 +5,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); 
   const b = await chromium.launch(); const rooms = {}; const pages = [];
   async function phone(name) {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
-    await ctx.addInitScript(() => { window.__emberTransport = (room, onmsg, onstate) => { window.__deliver = onmsg; setTimeout(() => onstate("open"), 10); return { send: (m) => window.__bus(room, m), close() {} }; }; });
+    await ctx.addInitScript(() => { window.__hs = window.__hs || {}; window.__deliver = (room, m) => { const h = window.__hs[room]; if (h) h(m); }; window.__emberTransport = (room, onmsg, onstate) => { window.__hs[room] = onmsg; setTimeout(() => onstate("open"), 10); return { send: (m) => window.__bus(room, m), close() { delete window.__hs[room]; } }; }; });
     const p = await ctx.newPage(); p.errors = []; p.on("pageerror", (e) => p.errors.push(e.message)); p.id = pages.length; pages.push(p);
-    await p.exposeFunction("__bus", async (room, m) => { for (const o of pages) if (o !== p) o.evaluate((mm) => window.__deliver && window.__deliver(mm), m).catch(() => {}); });
+    await p.exposeFunction("__bus", async (room, m) => { for (const o of pages) if (o !== p) o.evaluate(([rr, mm]) => window.__deliver && window.__deliver(rr, mm), [room, m]).catch(() => {}); });
     await p.goto("http://localhost:3600/"); await p.waitForSelector("#menu:not(.hidden)"); return p;
   }
   const A = await phone("A"), B = await phone("B");
