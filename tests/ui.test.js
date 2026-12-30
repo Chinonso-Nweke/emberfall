@@ -36,11 +36,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); 
   await p.evaluate(() => { const g = window.__ember.game; g.heat = 99; g.board[19] = Array(10).fill("G"); g.board[19][0] = null; g.board[18] = Array(10).fill("G"); g.board[18][0] = null; g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: 2 }; g.piece.x -= g.cells()[0][0]; g.piece.y = 15; g.hardDrop(); });
   await p.waitForTimeout(200); ok(/SURGE/.test(await p.textContent("#heatLabel")), "surge shows in the heat bar");
   await p.screenshot({ path: "/tmp/ember-surge.png" });
-  await p.evaluate(() => { const g = window.__ember.game; g.surge = 0; for (let i = 0; i < 60 && !g.over; i++) g.hardDrop(); });
+  await p.evaluate(() => { const g = window.__ember.game; g.surge = 0; g.tick(1000); for (let i = 0; i < 60 && !g.over; i++) g.hardDrop(); });
   await p.waitForSelector("#over:not(.hidden)", { timeout: 4000 }); ok(true, "game over screen appears");
   ok(/\d/.test(await p.textContent("#finalScore")) && (await p.textContent("#finalStats")).includes("lines"), "game over shows score and stats");
   await p.screenshot({ path: "/tmp/ember-over.png" });
   ok(await p.isVisible("#share"), "daily run can be shared");
+  await p.click("#share"); ok((await p.locator("#shareSheet a").count()) >= 5 && (await p.getAttribute("#shX", "href")).includes("twitter.com") && (await p.getAttribute("#shSnap", "href")).includes("snapchat.com"), "share sheet offers WhatsApp, X, Snapchat, Telegram, Facebook"); await p.click("#shClose");
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("emberfall_v1"))); ok(saved.daily.best > 0 && saved.streak.count === 1, "best score and streak are saved");
   await p.click("#again"); await p.waitForFunction(() => window.__ember.mode === "play"); ok(/try 2/.test(await p.textContent("#modeTag")), "one tap restarts, try 2");
   // same pieces on every try of the daily run

@@ -37,6 +37,14 @@ const fillRows = (g, rows, gapX) => { for (const y of rows) for (let x = 0; x < 
   ok(g.score >= 800 && g.heat === 100 - 100 + 0 || g.surge > 0, "a four-row clear fills the heat meter and starts Surge: heat " + g.heat + " surge " + g.surge);
   ok(g.surge === E.SURGE_MS && g.surges === 1, "Surge lasts 8 seconds");
   ok(g.board.every((r) => r.every((c) => !c)) && g.lastClear.perfect, "an empty board after a clear is a perfect clear"); }
+// Burn delay: cleared rows stay on the board while they burn, then collapse
+{ const g = new Game("t", { clearDelay: 400 }); fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; g.piece.x -= g.cells()[0][0]; g.board[0][5] = "G"; g.hardDrop();
+  ok(g.burning && g.burning.ys.includes(19) && g.piece === null && g.board[19].every(Boolean), "the full row stays on the board while it burns");
+  ok(g.lines === 1 && g.score > 0, "points count straight away");
+  ok(g.move(1) === false && g.rotate(1) === false && g.hardDrop() === undefined && g.holdPiece() === false, "no moves while it burns");
+  g.tick(200); ok(g.burning && g.piece === null, "still burning after 200ms"); g.tick(300);
+  ok(g.burning === null && g.piece && !g.board[19].every(Boolean), "the row collapses and the next piece arrives"); }
+{ const g = new Game("t", { clearDelay: 400 }); g.tideLeft = 1; fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; g.piece.x -= g.cells()[0][0]; g.board[0][5] = "G"; g.hardDrop(); ok(g.risen === 0, "the tide waits for the burn to finish"); g.tick(500); ok(g.piece !== null, "play continues after the burn"); }
 // Spark bonus
 { const a = mk(), b = mk(); for (const g of [a, b]) { fillRows(g, [19], 0); g.piece = { type: "I", rot: 1, x: 0, y: 16, spark: -1 }; }
   const dropOn = (g, spark) => { g.piece.rot = 1; g.piece.spark = spark; g.piece.x = 0; g.piece.x -= g.cells()[0][0]; g.piece.y = 16; g.board[0][5] = "G"; g.hardDrop(); };

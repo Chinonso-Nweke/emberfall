@@ -2,7 +2,15 @@
   const E = window.Ember, { Game, W, H } = E;
   const $ = (id) => document.getElementById(id);
   const board = $("board"), bctx = board.getContext("2d");
-  const COLORS = { I: "#2dd4bf", O: "#facc15", T: "#c084fc", S: "#4ade80", Z: "#fb7185", J: "#60a5fa", L: "#fb923c", G: "#5b5470" };
+  const SB = "https://ololoepogdgcjmqahtxd.supabase.co", SB_KEY = "sb_publishable_iihN4Z0UTrHxWgmUyR5S8w_OzHAONPf";
+  const THEMES = [
+    { id: "ember", name: "Ember", accent: "#ff7a2f", bg: ["#120f1b", "#1b1426"], c: { I: "#2dd4bf", O: "#facc15", T: "#c084fc", S: "#4ade80", Z: "#fb7185", J: "#60a5fa", L: "#fb923c", G: "#5b5470" } },
+    { id: "obsidian", name: "Obsidian", need: { k: "score", v: 5000, t: "Unlock: score 5,000 in one run" }, accent: "#9fb4c7", bg: ["#0c0f12", "#14181d"], c: { I: "#c9d6e2", O: "#e7edf3", T: "#8fa3b8", S: "#aebdcc", Z: "#7a8c9e", J: "#6b7f94", L: "#b9c6d3", G: "#3a434d" } },
+    { id: "verdigris", name: "Verdigris", need: { k: "streak", v: 3, t: "Unlock: play the Daily Run 3 days in a row" }, accent: "#2fb7a4", bg: ["#0a1412", "#10201d"], c: { I: "#35c4b0", O: "#d9a066", T: "#2a8f86", S: "#6fcf97", Z: "#c0643c", J: "#3d7f9c", L: "#e0b074", G: "#3f524f" } },
+    { id: "gilt", name: "Gilt", need: { k: "surges", v: 10, t: "Unlock: trigger Surge 10 times" }, accent: "#e6b64c", bg: ["#0e0b06", "#1a1409"], c: { I: "#f3d27a", O: "#e6b64c", T: "#c99a2e", S: "#f6e3a1", Z: "#b07a1e", J: "#d9b45a", L: "#ffe39a", G: "#4a3f2a" } },
+    { id: "dusk", name: "Dusk", need: { k: "lines", v: 100, t: "Unlock: clear 100 lines in total" }, accent: "#d86aa1", bg: ["#140c18", "#21112a"], c: { I: "#b59cf0", O: "#f1b9d0", T: "#d86aa1", S: "#8fb7e8", Z: "#e5798a", J: "#7f73d6", L: "#f4a58a", G: "#52405c" } },
+  ];
+  let THEME = THEMES[0], COLORS = THEME.c;
 
   // ---------- saved data ----------
   const KEY = "emberfall_v1";
@@ -13,6 +21,25 @@
   const today = () => E.lagosDate();
   const dailyRec = () => { const t = today(); if (!store.d.daily || store.d.daily.date !== t) store.d.daily = { date: t, best: 0, attempts: 0 }; return store.d.daily; };
   const fmt = (n) => Number(n).toLocaleString("en-NG");
+  const stats = () => (store.d.stats = store.d.stats || { score: 0, streak: 0, surges: 0, lines: 0 });
+  const unlocked = (t) => !t.need || stats()[t.need.k] >= t.need.v;
+  function applyTheme(id) {
+    const t = THEMES.find((x) => x.id === id && unlocked(x)) || THEMES[0]; THEME = t; COLORS = t.c; store.d.theme = t.id;
+    document.documentElement.style.setProperty("--ember", t.accent);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.bg[0];
+  }
+  if (!store.d.device) { store.d.device = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""); store.save(); }
+  async function rpc(fn, body) {
+    const r = await fetch(SB + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((j && j.message) || "Could not reach the leaderboard.");
+    return j;
+  }
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
+  // Hints are for newcomers: they show until the player has reached level 4 once, and in-run tips only on levels 1 to 3.
+  const easy = () => (store.d.maxLevel || 1) < 4;
+  const tips = () => !!game && game.level <= 3;
 
   // ---------- sound ----------
   let ac = null, muted = !!store.d.muted;
@@ -38,28 +65,73 @@
   let game = null, mode = "menu", runMode = "daily", last = 0, overTimer = 0, shake = 0, flash = 0, flashColor = "255,60,40";
   let particles = [], banners = [], prevLevel = 1, cell = 24, bar = 10, dpr = 1, time = 0;
   const keys = { l: false, r: false, d: false };
-  let das = { dir: 0, t: 0, rep: 0 }, downT = 0;
+  let das = { dir: 0, t: 0, rep: 0 }, downT = 0, holdT = 0, ptr = null;
 
   const show = (id, on) => $(id).classList.toggle("hidden", !on);
   function refreshMenu() {
     const d = dailyRec(), streak = store.d.streak ? store.d.streak.count : 0;
     $("dailyTitle").textContent = "Daily Run #" + E.dayNumber(today());
-    $("dailyInfo").textContent = (d.best ? "Today's best " + fmt(d.best) : "Same pieces for everyone today") + (streak ? " · " + streak + "-day streak 🔥" : "");
+    $("dailyInfo").textContent = (d.best ? "Today's best " + fmt(d.best) : "Same pieces for everyone today") + (streak ? " · " + streak + "-day streak" : "");
     $("endlessInfo").textContent = store.d.endlessBest ? "Best " + fmt(store.d.endlessBest) : "Play until the tide wins";
     $("soundBtn").textContent = "Sound: " + (muted ? "off" : "on");
+    show("hints", easy()); show("getApp", !NATIVE); show("remindRow", !!LN);
+    const rm = store.d.remind || { on: false, h: 18, m: 0 }; $("remindBtn").textContent = "Daily reminder: " + (rm.on ? "on" : "off");
+    show("remindTime", rm.on); $("remindTime").value = String(rm.h).padStart(2, "0") + ":" + String(rm.m).padStart(2, "0");
+    const th = $("themes"); th.innerHTML = "";
+    for (const t of THEMES) {
+      const b = document.createElement("button"), ok = unlocked(t); b.type = "button"; b.setAttribute("aria-label", t.name + (ok ? "" : " (locked)"));
+      b.className = (t.id === THEME.id ? "on " : "") + (ok ? "" : "locked");
+      ["I", "T", "Z", "L"].forEach((k) => { const i = document.createElement("i"); i.style.background = t.c[k]; b.appendChild(i); });
+      b.onclick = () => { if (!ok) { toast(t.need.t); return; } applyTheme(t.id); store.save(); refreshMenu(); render(); };
+      th.appendChild(b);
+    }
+  }
+  function toast(m) {
+    let t = $("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#241d33;border:1px solid #2a2438;color:#f4efe6;padding:10px 16px;border-radius:12px;font-size:13px;z-index:9;max-width:80%;text-align:center"; document.body.appendChild(t); }
+    t.textContent = m; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 2600);
+  }
+  async function scheduleReminder() {
+    if (!LN) return; const rm = store.d.remind || { on: false, h: 18, m: 0 };
+    try {
+      await LN.cancel({ notifications: [{ id: 1 }] });
+      if (!rm.on) return;
+      const p = await LN.requestPermissions();
+      if (p.display !== "granted") { rm.on = false; store.d.remind = rm; store.save(); refreshMenu(); toast("Allow notifications to get a reminder"); return; }
+      await LN.schedule({ notifications: [{ id: 1, title: "Emberfall", body: "Today's Daily Run is ready.", schedule: { on: { hour: rm.h, minute: rm.m }, allowWhileIdle: true } }] });
+    } catch (e) { toast("Could not set the reminder"); }
+  }
+  // ---------- leaderboard ----------
+  let lbMode = "daily";
+  async function openLb(m) {
+    lbMode = m || lbMode; show("lb", true); $("lbDaily").classList.toggle("on", lbMode === "daily"); $("lbEndless").classList.toggle("on", lbMode === "endless");
+    const el = $("lbList"); el.innerHTML = '<div class="lbempty">Loading…</div>';
+    try {
+      const r = await rpc("emberfall_top", { p_mode: lbMode, p_day: lbMode === "daily" ? today() : "all", p_device: store.d.device });
+      el.innerHTML = "";
+      if (!r.top.length) { el.innerHTML = '<div class="lbempty">No scores yet. Be the first.</div>'; return; }
+      for (const row of r.top) { const d = document.createElement("div"); d.className = "lbrow" + (row.mine ? " mine" : ""); const a = document.createElement("span"), b = document.createElement("span"), c = document.createElement("span"); a.className = "n"; b.className = "nm"; c.className = "sc"; a.textContent = row.rank; b.textContent = row.name; c.textContent = fmt(row.score); d.append(a, b, c); el.appendChild(d); }
+      if (r.me && r.me.rank > 50) { const d = document.createElement("div"); d.className = "lbrow mine"; d.innerHTML = '<span class="n"></span><span class="nm"></span><span class="sc"></span>'; d.children[0].textContent = r.me.rank; d.children[1].textContent = r.me.name; d.children[2].textContent = fmt(r.me.score); el.appendChild(d); }
+    } catch (e) { el.innerHTML = '<div class="lbempty">Could not load the leaderboard. Check your connection.</div>'; }
+  }
+  async function submitScore(name) {
+    const g = game; if (!g || g.score <= 0) return;
+    const r = await rpc("emberfall_submit", { p_device: store.d.device, p_name: name, p_mode: runMode, p_day: runMode === "daily" ? today() : "all", p_score: g.score, p_lines: g.lines, p_level: g.level, p_pieces: g.pieces });
+    store.d.name = name; store.save();
+    $("finalRank").textContent = "Rank " + r.rank + " of " + r.total + (runMode === "daily" ? " today" : " all time");
+    show("nameForm", false);
   }
   function toMenu() { mode = "menu"; game = null; show("menu", true); show("paused", false); show("over", false); refreshMenu(); render(); }
 
   function startRun(m) {
     audio(); runMode = m; mode = "play"; clearTimeout(overTimer);
-    game = new Game(m === "daily" ? today() : null);
+    game = new Game(m === "daily" ? today() : null, { clearDelay: 380 });
     if (m === "daily") {
       const d = dailyRec(); d.attempts++;
       const t = today(), s = store.d.streak || { last: null, count: 0 };
       if (s.last !== t) { s.count = s.last === E.prevDate(t) ? s.count + 1 : 1; s.last = t; store.d.streak = s; }
       $("modeTag").textContent = "Daily #" + E.dayNumber(t) + " · try " + d.attempts;
     } else $("modeTag").textContent = "Endless";
-    store.save(); particles = []; banners = []; shake = 0; flash = 0; prevLevel = 1; keys.l = keys.r = keys.d = false; das.dir = 0;
+    store.save(); particles = []; banners = []; shake = 0; flash = 0; prevLevel = 1; holdT = 0; ptr = null; keys.l = keys.r = keys.d = false; das.dir = 0;
     show("menu", false); show("over", false); show("paused", false); last = performance.now(); updateHud();
   }
   function pause(on) {
@@ -78,25 +150,56 @@
     $("finalMsg").textContent = newBest && best > 0 ? "NEW BEST! +" + fmt(game.score - best) : newBest ? "First score on the board" : gap <= best * 0.2 ? "So close! Just " + fmt(gap) + " points off your best" : "Best: " + fmt(best);
     $("finalStats").textContent = game.lines + " lines · level " + game.level + " · " + game.surges + " surge" + (game.surges === 1 ? "" : "s") + " · tide rose " + game.risen + "×";
     $("share").style.display = runMode === "daily" ? "" : "none";
+    // lifetime progress and theme unlocks
+    const st = stats(), before = THEMES.filter(unlocked).map((t) => t.id);
+    st.score = Math.max(st.score, game.score); st.surges += game.surges; st.lines += game.lines; st.streak = Math.max(st.streak, store.d.streak ? store.d.streak.count : 0);
+    store.d.maxLevel = Math.max(store.d.maxLevel || 1, game.level); store.save();
+    const fresh = THEMES.filter((t) => unlocked(t) && !before.includes(t.id));
+    $("unlockMsg").textContent = fresh.length ? "Unlocked: " + fresh.map((t) => t.name).join(", ") + " style" : "";
+    $("finalRank").textContent = ""; $("nameErr").textContent = "";
+    if (store.d.name && game.score > 0) { show("nameForm", false); submitScore(store.d.name).catch(() => { $("finalRank").textContent = "Could not reach the leaderboard"; }); }
+    else show("nameForm", game.score > 0), $("nameInput").value = store.d.name || "";
     overTimer = setTimeout(() => { if (mode === "over") show("over", true); }, 900);
   }
   function shareText() {
     const d = dailyRec();
     return "Emberfall Daily #" + E.dayNumber(today()) + " 🔥\nScore " + fmt(d.best) + " · " + game.lines + " lines\nCan you beat me? Same pieces for everyone today:\n" + location.origin;
   }
-  async function share() {
-    const text = shareText();
-    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+  function share() {
+    const text = shareText(), t = encodeURIComponent(text), u = encodeURIComponent(location.origin);
+    const links = { shWa: "https://wa.me/?text=" + t, shX: "https://twitter.com/intent/tweet?text=" + t, shSnap: "https://www.snapchat.com/scan?attachmentUrl=" + u, shTg: "https://t.me/share/url?url=" + u + "&text=" + t, shFb: "https://www.facebook.com/sharer/sharer.php?u=" + u };
+    for (const id in links) $(id).href = links[id];
+    $("shMore").style.display = navigator.share ? "" : "none"; show("shareSheet", true);
   }
+  async function shareMore() { try { await navigator.share({ text: shareText() }); } catch {} }
+  async function shareCopy() { try { await navigator.clipboard.writeText(shareText()); toast("Copied. Paste it anywhere."); } catch { toast("Could not copy"); } }
 
   // ---------- effects ----------
   function banner(text, sub, color) { banners.push({ text, sub: sub || "", color: color || "#ffd166", t: 0 }); if (banners.length > 3) banners.shift(); }
-  function burst(rows) {
-    for (const r of rows) r.cells.forEach((c, x) => {
-      const col = COLORS[c[0]] || "#fff";
-      for (let i = 0; i < 3; i++) particles.push({ x: bar + (x + 0.5) * cell, y: (r.y + 0.5) * cell, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260 - 40, life: 0.6 + Math.random() * 0.4, t: 0, c: col, s: cell * (0.12 + Math.random() * 0.18) });
-    });
+  function ignite(rows) { // embers and smoke rise from every burning row
+    for (const r of rows) for (let x = 0; x < W; x++) {
+      const px = bar + (x + 0.5) * cell, py = (r.y + 0.5) * cell;
+      for (let i = 0; i < 2; i++) particles.push({ k: "ember", x: px + (Math.random() - 0.5) * cell * 0.8, y: py + (Math.random() - 0.5) * cell * 0.5, vx: (Math.random() - 0.5) * 50, vy: -(40 + Math.random() * 140), g: -30, life: 0.7 + Math.random() * 0.9, t: 0, s: cell * (0.05 + Math.random() * 0.07) });
+      if (Math.random() < 0.4) particles.push({ k: "smoke", x: px, y: py, vx: (Math.random() - 0.5) * 26, vy: -(12 + Math.random() * 24), g: 0, life: 1.1 + Math.random() * 0.7, t: 0, s: cell * (0.45 + Math.random() * 0.4) });
+    }
+  }
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const HOT = [255, 196, 110], MID = [214, 80, 38], CRIM = [150, 28, 30], ASH = [34, 16, 18];
+  function burnColor(u) { return u < 0.35 ? mix(HOT, MID, u / 0.35) : u < 0.75 ? mix(MID, CRIM, (u - 0.35) / 0.4) : mix(CRIM, ASH, (u - 0.75) / 0.25); }
+  function drawBurning(c) { // the full rows glow white-hot, then burn down to ash from the middle outwards
+    const bn = game.burning; if (!bn) return; const k = Math.min(1, Math.max(0, 1 - bn.left / bn.total));
+    for (const y of bn.ys) {
+      for (let x = 0; x < W; x++) {
+        const d = Math.abs(x - (W - 1) / 2) / ((W - 1) / 2), px = bar + x * cell, py = y * cell;
+        const u = Math.min(1, Math.max(0, (k - 0.16) / 0.84 * 1.3 - d * 0.3));
+        if (k < 0.16) { const f = k / 0.16; const col = mix([255, 255, 255], HOT, f); c.fillStyle = "rgb(" + col + ")"; c.shadowColor = "rgba(255,180,90,.9)"; c.shadowBlur = cell * 0.8; rr(c, px + 1, py + 1, cell - 2, cell - 2, cell * 0.2); c.fill(); c.shadowBlur = 0; continue; }
+        const h = (cell - 2) * (1 - Math.pow(u, 1.5)); if (h < 0.5) continue;
+        c.globalAlpha = 1 - Math.pow(u, 2.2); c.fillStyle = "rgb(" + burnColor(u) + ")"; rr(c, px + 1, py + (cell - h) / 2, cell - 2, h, Math.min(cell * 0.2, h / 2)); c.fill(); c.globalAlpha = 1;
+      }
+      const inten = Math.sin(Math.PI * Math.min(1, k * 1.25)) * 0.55; // bloom over the row
+      c.save(); c.globalCompositeOperation = "lighter"; const g = c.createLinearGradient(0, (y - 0.6) * cell, 0, (y + 1.6) * cell);
+      g.addColorStop(0, "rgba(255,150,60,0)"); g.addColorStop(0.5, "rgba(255,170,80," + inten + ")"); g.addColorStop(1, "rgba(255,150,60,0)"); c.fillStyle = g; c.fillRect(bar, (y - 0.6) * cell, W * cell, cell * 2.2); c.restore();
+    }
   }
   function handle(ev) {
     for (const e of ev) {
@@ -104,12 +207,12 @@
       else if (e === "hard") { SFX.hard(); shake = Math.max(shake, 2); }
       else if (e === "lock") { SFX.lock(); buzz(8); }
       else if (/^clear\d$/.test(e)) {
-        const lc = game.lastClear, n = lc.n; SFX.clear(n, game.heat + (game.surge > 0 ? 100 : 0)); burst(lc.rows); shake = Math.max(shake, 3 + n * 3); buzz(n === 4 ? [30, 20, 60] : 20);
+        const lc = game.lastClear, n = lc.n; SFX.clear(n, game.heat + (game.surge > 0 ? 100 : 0)); ignite(lc.rows); shake = Math.max(shake, 1.5 + n * 1.5); flash = Math.max(flash, 0.08 + n * 0.03); flashColor = "255,150,70"; buzz(n === 4 ? [30, 20, 60] : 20);
         banner(["", "SINGLE", "DOUBLE", "TRIPLE", "QUAD!"][n], "+" + fmt(lc.points) + (lc.mult > 1.05 ? "  ×" + lc.mult.toFixed(1) : ""), n === 4 ? "#5ad1ff" : "#ffd166");
       }
       else if (e === "spark") { SFX.spark(); banner("SPARK!", "+" + game.lastClear.sparks * 250 * game.level + " bonus", "#ffffff"); }
       else if (e === "perfect") banner("PERFECT CLEAR!", "+" + fmt(3000 * game.level), "#ff7a2f");
-      else if (e === "surge") { SFX.surge(); buzz([20, 30, 20, 30, 80]); flash = 0.6; flashColor = "90,209,255"; banner("SURGE!", "time slows · double points", "#5ad1ff"); }
+      else if (e === "surge") { SFX.surge(); buzz([20, 30, 20, 30, 80]); flash = 0.6; flashColor = "90,209,255"; banner("SURGE", tips() ? "time slows · double points" : "", "#5ad1ff"); }
       else if (e === "surgeend") SFX.surgeend();
       else if (e === "rise") { SFX.rise(); shake = Math.max(shake, 7); flash = 0.35; flashColor = "255,60,40"; buzz(40); }
       else if (e === "over") { shake = 12; flash = 0.5; flashColor = "255,60,40"; }
@@ -153,7 +256,7 @@
     $("score").textContent = fmt(game.score); $("sub").textContent = "Level " + game.level + " · " + game.lines + " lines";
     const f = $("heatFill"), surging = game.surge > 0;
     f.className = surging ? "surge" : ""; f.style.width = (surging ? (game.surge / E.SURGE_MS) * 100 : Math.min(100, game.heat)) + "%";
-    $("heatLabel").textContent = surging ? "SURGE  ×2  " + (game.surge / 1000).toFixed(1) + "s" : game.heat >= 66 ? "HEAT: ALMOST!" : "HEAT";
+    $("heatLabel").textContent = surging ? "SURGE  ×2  " + (game.surge / 1000).toFixed(1) + "s" : tips() && game.heat >= 66 ? "HEAT: ALMOST!" : "HEAT";
     drawPreviews();
   }
   function render() {
@@ -162,7 +265,7 @@
     c.save();
     if (shake > 0.2) c.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     // background
-    const bg = c.createLinearGradient(0, 0, 0, ch); bg.addColorStop(0, "#120f1b"); bg.addColorStop(1, "#1b1426"); c.fillStyle = bg; c.fillRect(-10, -10, cw + 20, ch + 20);
+    const bg = c.createLinearGradient(0, 0, 0, ch); bg.addColorStop(0, THEME.bg[0]); bg.addColorStop(1, THEME.bg[1]); c.fillStyle = bg; c.fillRect(-10, -10, cw + 20, ch + 20);
     c.strokeStyle = "rgba(255,255,255,.045)"; c.lineWidth = 1; c.beginPath();
     for (let x = 0; x <= W; x++) { c.moveTo(bar + x * cell + 0.5, 0); c.lineTo(bar + x * cell + 0.5, ch); }
     for (let y = 0; y <= H; y++) { c.moveTo(bar, y * cell + 0.5); c.lineTo(cw, y * cell + 0.5); } c.stroke();
@@ -175,7 +278,9 @@
       c.fillRect(1, ch - th, bar - 4, th);
       if (low && !surging) { c.fillStyle = "rgba(255,60,40," + (0.25 + 0.2 * Math.sin(time * 10)) + ")"; c.fillRect(bar, (H - 1) * cell, W * cell, cell); }
       // locked cells
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (v) drawCell(c, bar + x * cell, y * cell, cell, v[0], v.endsWith("*"), false); }
+      const burnSet = game.burning ? game.burning.ys : [];
+      for (let y = 0; y < H; y++) { if (burnSet.includes(y)) continue; for (let x = 0; x < W; x++) { const v = game.board[y][x]; if (v) drawCell(c, bar + x * cell, y * cell, cell, v[0], v.endsWith("*"), false); } }
+      drawBurning(c);
       // ghost + piece
       if (!game.over && game.piece) {
         const p = game.piece, gy = game.ghostY(), col = COLORS[p.type];
@@ -191,7 +296,10 @@
       if (top <= 5 && !game.over) { const a = (0.12 + 0.1 * Math.sin(time * 6)) * (6 - top) / 6; const g = c.createLinearGradient(0, 0, 0, cell * 6); g.addColorStop(0, "rgba(255,40,40," + a * 2 + ")"); g.addColorStop(1, "rgba(255,40,40,0)"); c.fillStyle = g; c.fillRect(bar, 0, W * cell, cell * 6); }
     }
     // particles
-    for (const p of particles) { c.globalAlpha = Math.max(0, 1 - p.t / p.life); c.fillStyle = p.c; c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); } c.globalAlpha = 1;
+    for (const p of particles) if (p.k === "smoke") { const f = p.t / p.life; c.fillStyle = "rgba(78,66,72," + 0.2 * (1 - f) * Math.min(1, f * 6) + ")"; c.beginPath(); c.arc(p.x, p.y, p.s * (0.6 + f), 0, 7); c.fill(); }
+    c.save(); c.globalCompositeOperation = "lighter";
+    for (const p of particles) if (p.k === "ember") { const f = p.t / p.life; c.fillStyle = "rgba(" + mix([255, 190, 100], [190, 40, 28], f) + "," + (1 - f) + ")"; c.beginPath(); c.arc(p.x, p.y, p.s * (1 - f * 0.5), 0, 7); c.fill(); }
+    c.restore();
     // banners
     banners.forEach((b, i) => {
       const k = b.t / 1.1; if (k > 1) return; const a = k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.6) / 0.4), sc = 1 + (k < 0.15 ? (0.15 - k) * 3 : 0);
@@ -210,10 +318,12 @@
       // held keys: auto-repeat left/right, steady soft drop
       if (das.dir) { das.t += dt; if (das.t >= 150) { das.rep += dt; while (das.rep >= 45) { das.rep -= 45; game.move(das.dir); } } }
       if (keys.d) { downT += dt; while (downT >= 35) { downT -= 35; game.softDrop(); } } else downT = 0;
+      if (ptr && !ptr.moved && !ptr.held && performance.now() - ptr.t > 180) ptr.held = true; // press and hold: the piece falls faster
+      if (ptr && ptr.held) { holdT += dt; while (holdT >= 26) { holdT -= 26; game.softDrop(); } } else holdT = 0;
       game.tick(dt); handle(game.takeEvents()); updateHud();
       if (game.over && mode === "play") gameOver();
     } else if (mode === "over" && game) { handle(game.takeEvents()); }
-    for (const p of particles) { p.t += dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += 700 * dt / 1000; } particles = particles.filter((p) => p.t < p.life);
+    for (const p of particles) { p.t += dt / 1000; p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000; p.vy += (p.g || 0) * dt / 1000; p.vx *= 0.995; } particles = particles.filter((p) => p.t < p.life);
     for (const b of banners) b.t += dt / 1000; banners = banners.filter((b) => b.t < 1.1);
     shake *= Math.pow(0.001, dt / 1000); flash = Math.max(0, flash - dt / 600);
     render(); requestAnimationFrame(frame);
@@ -242,11 +352,10 @@
     else if (k === "ArrowDown" || k === "s") keys.d = false;
   });
   // Touch and mouse on the board: drag to move, tap to rotate, flick down to drop, flick up to hold.
-  let ptr = null;
   board.addEventListener("pointerdown", (e) => { if (mode !== "play") return; audio(); board.setPointerCapture(e.pointerId); ptr = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), mx: e.clientX, my: e.clientY, moved: false }; });
   board.addEventListener("pointermove", (e) => {
     if (!ptr || mode !== "play") return; const step = cell * 0.85;
-    if (Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) > 10) ptr.moved = true;
+    if (Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) > 14) ptr.moved = true;
     while (e.clientX - ptr.x >= step) { act((g) => g.move(1)); ptr.x += step; }
     while (ptr.x - e.clientX >= step) { act((g) => g.move(-1)); ptr.x -= step; }
     while (e.clientY - ptr.y >= step * 1.1 && Math.abs(e.clientX - ptr.sx) < cell * 3) { act((g) => g.softDrop()); ptr.y += step * 1.1; }
@@ -255,6 +364,7 @@
   const endPtr = (e) => {
     if (!ptr) return; const p = ptr; ptr = null; if (mode !== "play") return;
     const dt = performance.now() - p.t, dy = e.clientY - p.sy, dx = e.clientX - p.sx;
+    if (p.held) return;
     if (!p.moved && dt < 300) act((g) => g.rotate(1));
     else if (dy > cell * 3 && dt < 260 && Math.abs(dx) < cell * 3) act((g) => g.hardDrop());
     else if (dy < -cell * 2.5 && dt < 300 && Math.abs(dx) < cell * 3) act((g) => g.holdPiece());
@@ -263,14 +373,20 @@
   board.addEventListener("contextmenu", (e) => e.preventDefault());
 
   $("playDaily").onclick = () => startRun("daily"); $("playEndless").onclick = () => startRun("endless");
-  $("again").onclick = () => startRun(runMode); $("share").onclick = share;
+  $("again").onclick = () => startRun(runMode); $("share").onclick = share; $("shMore").onclick = shareMore; $("shCopy").onclick = shareCopy; $("shClose").onclick = () => show("shareSheet", false);
   $("holdBox").onclick = () => act((g) => g.holdPiece()); $("pauseBtn").onclick = () => pause(mode === "play");
   $("resume").onclick = () => pause(false); $("toMenu1").onclick = toMenu; $("toMenu2").onclick = toMenu;
+  $("openLb").onclick = () => openLb("daily"); $("lbClose").onclick = () => show("lb", false);
+  $("lbDaily").onclick = () => openLb("daily"); $("lbEndless").onclick = () => openLb("endless");
+  $("nameForm").onsubmit = async (e) => { e.preventDefault(); $("nameErr").textContent = ""; try { await submitScore($("nameInput").value); } catch (er) { $("nameErr").textContent = er.message || "Could not save"; } };
+  $("remindBtn").onclick = () => { const rm = store.d.remind || { on: false, h: 18, m: 0 }; rm.on = !rm.on; store.d.remind = rm; store.save(); refreshMenu(); scheduleReminder(); };
+  $("remindTime").onchange = (e) => { const [h, m] = e.target.value.split(":").map(Number); const rm = store.d.remind || { on: true }; rm.h = h; rm.m = m; store.d.remind = rm; store.save(); scheduleReminder(); };
   $("soundBtn").onclick = () => { muted = !muted; store.d.muted = muted; store.save(); refreshMenu(); if (!muted) SFX.rotate(); };
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
   window.addEventListener("resize", resize);
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 
   window.__ember = { get game() { return game; }, get mode() { return mode; } }; // handy for tests
-  refreshMenu(); resize(); requestAnimationFrame(frame);
+  applyTheme(store.d.theme); refreshMenu(); resize(); requestAnimationFrame(frame);
+  if (LN && store.d.remind && store.d.remind.on) scheduleReminder();
 })();

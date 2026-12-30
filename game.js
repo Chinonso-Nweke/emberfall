@@ -40,8 +40,8 @@
 
   class Game {
     // seed: a string for the Daily Run (same pieces for everyone), or nothing for Endless.
-    constructor(seed) {
-      this.seed = seed || null;
+    constructor(seed, opts) {
+      this.seed = seed || null; this.clearDelay = (opts && opts.clearDelay) || 0; this.burning = null;
       const mk = (salt) => (seed ? mulberry(hashStr(seed + salt)) : Math.random);
       this.rngBag = mk("bag"); this.rngSpark = mk("spark"); this.rngGap = mk("gap");
       this.bag = []; this.queue = [];
@@ -86,12 +86,12 @@
     ghostY() { const p = this.piece; let y = p.y; while (this.fits(p.type, p.rot, p.x, y + 1)) y++; return y; }
     touched() { if (this.onGround() && this.lockResets < MAX_LOCK_RESETS) { this.lock = 0; this.lockResets++; } }
     move(dx) {
-      if (this.over) return false; const p = this.piece;
+      if (this.over || !this.piece) return false; const p = this.piece;
       if (!this.fits(p.type, p.rot, p.x + dx, p.y)) return false;
       p.x += dx; this.touched(); this.events.push("move"); return true;
     }
     rotate(dir) { // 1 = clockwise, -1 = anticlockwise
-      if (this.over) return false; const p = this.piece;
+      if (this.over || !this.piece) return false; const p = this.piece;
       if (p.type === "O") return false;
       const to = (p.rot + (dir > 0 ? 1 : 3)) % 4, table = p.type === "I" ? KICK_I : KICK_JLSTZ;
       for (const [kx, ky] of table["" + p.rot + to]) {
@@ -100,16 +100,16 @@
       return false;
     }
     softDrop() {
-      if (this.over) return false; const p = this.piece;
+      if (this.over || !this.piece) return false; const p = this.piece;
       if (!this.fits(p.type, p.rot, p.x, p.y + 1)) return false;
       p.y++; this.score += 1; this.fall = 0; return true;
     }
     hardDrop() {
-      if (this.over) return; const p = this.piece, y = this.ghostY();
+      if (this.over || !this.piece) return; const p = this.piece, y = this.ghostY();
       this.score += 2 * (y - p.y); p.y = y; this.events.push("hard"); this.lockPiece();
     }
     holdPiece() {
-      if (this.over || !this.canHold) return false;
+      if (this.over || !this.piece || !this.canHold) return false;
       const cur = { t: this.piece.type, spark: this.piece.spark }, prev = this.hold;
       this.hold = cur; this.spawn(prev || undefined);
       this.canHold = false; this.events.push("hold"); return true;
@@ -122,19 +122,17 @@
         if (y < 0) { this.over = true; this.events.push("over"); return; }
         this.board[y][x] = p.type + (p.spark === i ? "*" : "");
       }
-      // Find full rows (remember them for the screen effects before they go).
+      // Find full rows (remember them for the screen effects).
       const rows = [];
       for (let y = 0; y < H; y++) if (this.board[y].every(Boolean)) rows.push({ y, cells: this.board[y].slice() });
       const n = rows.length;
       this.lastClear = null;
       if (n) {
         const sparks = rows.reduce((a, r) => a + r.cells.filter((c) => c.endsWith("*")).length, 0);
-        const ys = new Set(rows.map((r) => r.y));
-        this.board = this.board.filter((_, y) => !ys.has(y));
-        while (this.board.length < H) this.board.unshift(Array(W).fill(null));
+        const ys = rows.map((r) => r.y), ysSet = new Set(ys);
         const mult = (1 + this.heat / 100) * (this.surge > 0 ? 2 : 1);
         let points = Math.round(LINE_POINTS[n] * this.level * mult) + sparks * SPARK_POINTS * this.level;
-        const perfect = this.board.every((r) => r.every((c) => !c));
+        const perfect = this.board.every((r, y) => ysSet.has(y) || r.every((c) => !c));
         if (perfect) points += 3000 * this.level;
         this.score += points; this.lines += n; this.level = Math.floor(this.lines / 10) + 1;
         // Heat builds with every line, and sparks and big clears build more.
@@ -148,7 +146,20 @@
         this.events.push("clear" + n);
         if (sparks) this.events.push("spark");
         if (perfect) this.events.push("perfect");
-      } else this.events.push("lock");
+        const total = this.clearDelay > 0 ? this.clearDelay + n * 40 : 0;
+        this.burning = { ys, left: total, total };
+        this.piece = null;
+        if (total <= 0) this.settle();
+      } else { this.events.push("lock"); this.settle(); }
+    }
+    // After the burn: remove the full rows, let the tide move, bring in the next piece.
+    settle() {
+      if (this.burning) {
+        const ys = new Set(this.burning.ys);
+        this.board = this.board.filter((_, y) => !ys.has(y));
+        while (this.board.length < H) this.board.unshift(Array(W).fill(null));
+        this.burning = null;
+      }
       // The tide: every few pieces a row of rubble rises from below. It waits while Surge burns.
       if (this.surge <= 0) {
         this.tideLeft--;
@@ -165,6 +176,11 @@
     // Advance time by ms milliseconds.
     tick(ms) {
       if (this.over) return;
+      if (this.burning) {
+        this.burning.left -= ms;
+        if (this.burning.left <= 0) this.settle();
+        return;
+      }
       if (this.surge > 0) { this.surge -= ms; if (this.surge <= 0) { this.surge = 0; this.events.push("surgeend"); } }
       else if (this.heat > 0) this.heat = Math.max(0, this.heat - (HEAT_DECAY * ms) / 1000);
       if (this.onGround()) {

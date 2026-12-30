@@ -26,21 +26,32 @@
       <p class="tag">Hold back the tide. Chase the surge.</p>
       <button id="playDaily" class="big"><span id="dailyTitle">Daily Run</span><small id="dailyInfo"></small></button>
       <button id="playEndless" class="big alt"><span>Endless</span><small id="endlessInfo"></small></button>
-      <ul class="how">
+      <div id="hints"><ul class="how">
         <li><b>Tide:</b> rubble rises every few pieces. Clear lines to hold it back.</li>
         <li><b>Heat:</b> clear lines fast to fill it. Full heat starts <b>Surge</b>: slow time, double points, tide frozen.</li>
         <li><b>Sparks:</b> clear a line with a glowing block for a big bonus.</li>
       </ul>
-      <p class="keys">Phone: drag to move, tap to rotate, flick down to drop, flick up to hold.<br>Keyboard: arrows, Z/X rotate, Space drop, C hold, P pause.</p>
+      <p class="keys">Drag to move, tap to rotate, hold to fall faster, flick down to drop, flick up to hold.<br>Keyboard: arrows, Z/X rotate, Space drop, C hold, P pause.</p></div>
+      <button id="openLb" class="big alt"><span>Leaderboard</span><small id="lbInfo">Today's best players</small></button>
+      <div id="themes" role="group" aria-label="Block style"></div>
+      <div id="remindRow" class="hidden"><button id="remindBtn" class="link">Daily reminder: off</button><input id="remindTime" type="time" value="18:00" class="hidden" aria-label="Reminder time"></div>
+      <a id="getApp" class="link" href="https://github.com/Chinonso-Nweke/emberfall/releases/download/android-latest/Emberfall.apk">Download the Android app</a>
       <button id="soundBtn" class="link">Sound: on</button>
     </div>
+    <div id="lb" class="overlay hidden"><h2>Leaderboard</h2>
+      <div class="tabs"><button id="lbDaily" class="on">Today</button><button id="lbEndless">All time</button></div>
+      <div id="lbList" class="lblist"></div><button id="lbClose" class="link">Close</button></div>
     <div id="paused" class="overlay hidden"><h2>Paused</h2><button id="resume" class="big">Resume</button><button id="toMenu1" class="link">Menu</button></div>
     <div id="over" class="overlay hidden">
-      <h2>Run over</h2><div id="finalScore">0</div><p id="finalMsg"></p><p id="finalStats" class="stats"></p>
+      <h2>Run over</h2><div id="finalScore">0</div><p id="finalMsg"></p><p id="finalStats" class="stats"></p><p id="finalRank" class="rank"></p><p id="unlockMsg" class="unlock"></p>
+      <form id="nameForm" class="hidden"><input id="nameInput" maxlength="14" placeholder="Your name for the leaderboard" autocomplete="nickname" aria-label="Your name"><button class="big" type="submit">Join the leaderboard</button><div id="nameErr" class="err"></div></form>
       <button id="again" class="big">Play again</button>
       <button id="share" class="big alt">Share my score</button>
       <button id="toMenu2" class="link">Menu</button>
     </div>
+    <div id="shareSheet" class="overlay hidden"><h2>Share your score</h2>
+      <div class="shareGrid"><a id="shWa" target="_blank" rel="noopener">WhatsApp</a><a id="shX" target="_blank" rel="noopener">X</a><a id="shSnap" target="_blank" rel="noopener">Snapchat</a><a id="shTg" target="_blank" rel="noopener">Telegram</a><a id="shFb" target="_blank" rel="noopener">Facebook</a><button id="shCopy" type="button">Copy text</button><button id="shMore" type="button">More apps…</button></div>
+      <button id="shClose" class="link">Close</button></div>
   </div>
 </div>
 <script src="game.js"></script>
